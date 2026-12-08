@@ -1,32 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Clock, ListChecks, Pencil, Play, Plus, Timer, Trash2, X, Zap } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, Clock, ListChecks, Ellipsis, Pencil, Play, Plus, Trash2, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
-import { EISENHOWER_LABELS, fmtDateShort, XP_REWARDS } from "@/lib/shared/logic";
+import { useEscape } from "@/lib/client/escape";
+import { fmtDateShort } from "@/lib/shared/logic";
 import type { TaskDTO } from "@/lib/shared/types";
+import { useFocusOnTask } from "./FocusPickers";
 
 export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO; showDate?: boolean }) {
-  const {
-    data,
-    today,
-    toggleComplete,
-    toggleFrog,
-    deleteTask,
-    openTaskEditor,
-    addSubtask,
-    updateSubtask,
-    deleteSubtask,
-    attachTask,
-  } = useStore();
-  const router = useRouter();
+  const { data, today, toggleComplete, toggleFrog, deleteTask, openTaskEditor, addSubtask, updateSubtask, deleteSubtask } =
+    useStore();
+  const focusOnTask = useFocusOnTask();
   const [newSub, setNewSub] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEscape(() => setMenuOpen(false), menuOpen);
 
   const goal = t.goalId ? data.goals.find((g) => g.id === t.goalId) : null;
   const doneSubs = t.subtasks.filter((s) => s.completed).length;
-  const reward = t.isPriority ? XP_REWARDS.priorityTask : XP_REWARDS.task;
   const focused = data.focus.attachedTaskId === t.id;
   const showSubs = expanded || (t.subtasks.length > 0 && t.subtasks.length <= 3 && !t.completed);
 
@@ -37,9 +30,9 @@ export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO;
     await addSubtask(t.id, title);
   };
 
-  const focusOn = async () => {
-    if (!focused) await attachTask(t.id);
-    router.push("/focus");
+  const menuAction = (run: () => void) => () => {
+    setMenuOpen(false);
+    run();
   };
 
   return (
@@ -63,40 +56,29 @@ export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO;
           <button className="task-title" onClick={() => openTaskEditor(t.id)}>
             {t.title}
           </button>
-          {!t.completed && <span className="xp-pill">+{reward} XP</span>}
         </div>
         {t.description && !t.completed && <p className="task-desc">{t.description}</p>}
         <div className="task-meta">
-          {t.isPriority && !t.completed && (
-            <span className="tag tag-priority">
-              <Zap /> Main task
-            </span>
-          )}
-          {goal && (
-            <span className="tag tag-goal">
-              <i style={{ background: goal.color }} />
-              {goal.title}
-            </span>
-          )}
-          {showDate && t.dueDate && t.dueDate !== today && <span className="tag">{fmtDateShort(t.dueDate)}</span>}
-          {t.dueDate === null && <span className="tag tag-queue">Queue</span>}
-          {t.eisenhower && <span className={`tag tag-${t.eisenhower}`}>{EISENHOWER_LABELS[t.eisenhower]}</span>}
           {t.startTime && (
             <span className="meta">
               <Clock /> {t.startTime}
               {t.endTime ? `–${t.endTime}` : ""}
             </span>
           )}
-          {t.pomodoroCount > 0 && (
-            <span className="meta" title="Focus sessions on this task">
-              <Timer /> {t.pomodoroCount}
+          {goal && (
+            <span className="meta meta-goal">
+              <i style={{ background: goal.color }} />
+              {goal.title}
             </span>
           )}
-          <button className="meta meta-btn" onClick={() => setExpanded((e) => !e)} aria-expanded={showSubs}>
-            <ListChecks />
-            {t.subtasks.length ? `${doneSubs}/${t.subtasks.length}` : "Subtasks"}
-            <ChevronDown className={showSubs ? "flip" : ""} />
-          </button>
+          {showDate && t.dueDate && t.dueDate !== today && <span className="meta">{fmtDateShort(t.dueDate)}</span>}
+          {t.dueDate === null && <span className="meta">Queue</span>}
+          {t.subtasks.length > 0 && (
+            <button className="meta meta-btn" onClick={() => setExpanded((e) => !e)} aria-expanded={showSubs}>
+              <ListChecks />
+              {doneSubs}/{t.subtasks.length}
+            </button>
+          )}
         </div>
 
         {showSubs && (
@@ -120,7 +102,9 @@ export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO;
               <Plus />
               <input
                 type="text"
-                placeholder="Add a subtask (+5 XP)"
+                placeholder="Add a subtask"
+                aria-label="Add a subtask"
+                autoFocus={expanded && t.subtasks.length === 0}
                 value={newSub}
                 onChange={(e) => setNewSub(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && submitSub()}
@@ -132,7 +116,7 @@ export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO;
 
       <div className="task-actions">
         {!t.completed && (
-          <button className="icon-btn focus-btn" onClick={focusOn} title="Focus on this task">
+          <button className="icon-btn focus-btn" onClick={() => focusOnTask(t.id)} title="Focus on this task" aria-label="Focus on this task">
             <Play />
           </button>
         )}
@@ -140,17 +124,51 @@ export default function TaskCard({ task: t, showDate = false }: { task: TaskDTO;
           <button
             className={`icon-btn ${t.isPriority ? "is-priority" : ""}`}
             onClick={() => toggleFrog(t.id)}
-            title={t.isPriority ? "Unset main task" : "Make this the main task (+50 XP)"}
+            title={t.isPriority ? "Unset main task" : "Make this the main task"}
+            aria-label={t.isPriority ? "Unset main task" : "Make this the main task"}
+            aria-pressed={t.isPriority}
           >
             <Zap />
           </button>
         )}
-        <button className="icon-btn" onClick={() => openTaskEditor(t.id)} title="Edit">
+        <button className="icon-btn hover-action" onClick={() => openTaskEditor(t.id)} title="Edit" aria-label="Edit task">
           <Pencil />
         </button>
-        <button className="icon-btn danger" onClick={() => deleteTask(t.id)} title="Delete">
+        <button className="icon-btn danger hover-action" onClick={() => deleteTask(t.id)} title="Delete" aria-label="Delete task">
           <Trash2 />
         </button>
+        <div
+          className="task-menu"
+          ref={menuRef}
+          onBlur={(e) => {
+            if (!menuRef.current?.contains(e.relatedTarget as Node | null)) setMenuOpen(false);
+          }}
+        >
+          <button
+            className="icon-btn"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+          >
+            <Ellipsis />
+          </button>
+          {menuOpen && (
+            <div className="menu" role="menu">
+              <button role="menuitem" onClick={menuAction(() => openTaskEditor(t.id))}>
+                <Pencil /> Edit
+              </button>
+              {!t.completed && (
+                <button role="menuitem" onClick={menuAction(() => setExpanded(true))}>
+                  <ListChecks /> Add subtask
+                </button>
+              )}
+              <button role="menuitem" className="danger-text" onClick={menuAction(() => deleteTask(t.id))}>
+                <Trash2 /> Delete
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

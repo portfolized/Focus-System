@@ -9,11 +9,10 @@ const display = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-displa
 export const metadata: Metadata = {
   title: "Focus System",
   description: "Plan today. Do one thing at a time.",
-  icons: { icon: "/icon.svg" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0A0B10",
+  themeColor: "#0B1220",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

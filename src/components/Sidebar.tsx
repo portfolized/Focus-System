@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Settings, Target } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import { todayTasks, useStore } from "@/lib/client/store";
 import { useTimer } from "@/lib/client/timer";
 import { playerInfo } from "@/lib/client/progress";
@@ -28,7 +28,7 @@ export default function Sidebar() {
     <aside className="sidebar">
       <Link href="/" className="brand">
         <span className="brand-mark">
-          <Target />
+          <BrandMark />
         </span>
         <span>Focus System</span>
       </Link>
@@ -52,22 +52,16 @@ export default function Sidebar() {
       )}
 
       <Link href="/rewards" className="player-card" title="Your level and rewards">
-        <LevelRing pct={player.pct} size={46} color={player.rank.color}>
+        <LevelRing pct={player.pct} size={46} color="var(--accent)">
           {player.level}
         </LevelRing>
         <div>
-          <strong style={{ color: player.rank.color }}>{player.rank.title}</strong>
-          <span>
-            {player.xpInLevel}/100 XP · Level {player.level}
-          </span>
+          <strong>{player.rank.title}</strong>
+          <span>Level {player.level}</span>
         </div>
       </Link>
 
       <div className="side-footer">
-        <Link href="/settings" className={`side-link ${pathname === "/settings" ? "active" : ""}`}>
-          <Settings />
-          <span>Settings</span>
-        </Link>
         <div className="side-user" title={online ? "Synced" : "Offline — changes may not be saved"}>
           <div className="avatar">{initials || "?"}</div>
           <div>
@@ -91,14 +85,32 @@ function isActive(pathname: string, href: string) {
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { data } = useStore();
+  const { secondsLeft } = useTimer();
+  const running = data.focus.running;
   return (
     <nav className="mobile-nav">
-      {NAV.map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href} className={isActive(pathname, href) ? "active" : ""}>
-          <Icon />
-          <span>{label}</span>
-        </Link>
-      ))}
+      {NAV.map(({ href, label, icon: Icon }) => {
+        const live = href === "/focus" && running;
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={`${isActive(pathname, href) ? "active" : ""} ${live ? "live" : ""}`}
+            aria-label={live ? `${label}, ${focusModeLabel(data.focus.mode)} ${fmtClock(secondsLeft)} left` : undefined}
+          >
+            <Icon />
+            {live ? (
+              <span className={`mobile-live ${data.focus.mode === "work" ? "" : "break"}`}>
+                <i aria-hidden="true" />
+                {fmtClock(secondsLeft)}
+              </span>
+            ) : (
+              <span>{label}</span>
+            )}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

@@ -4,13 +4,15 @@ import { Pause, Play, X } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { usePrimaryFocus } from "./FocusPickers";
 import { useTimer } from "@/lib/client/timer";
+import { useEscape } from "@/lib/client/escape";
 import { fmtClock, focusModeLabel } from "@/lib/shared/logic";
 import YoutubeFrame from "./YoutubeFrame";
 
 export default function FocusOverlay() {
-  const { data, overlayOpen, setOverlayOpen } = useStore();
+  const { data, overlayOpen, setOverlayOpen, musicPlaying } = useStore();
   const { secondsLeft, progress } = useTimer();
   const primary = usePrimaryFocus();
+  useEscape(() => setOverlayOpen(false), overlayOpen);
   if (!overlayOpen) return null;
 
   const task = data.focus.attachedTaskId ? data.tasks.find((t) => t.id === data.focus.attachedTaskId) : null;
@@ -38,7 +40,7 @@ export default function FocusOverlay() {
       </button>
       {url && (
         <div className="overlay-music">
-          <YoutubeFrame url={url} autoplay />
+          <YoutubeFrame url={url} autoplay={musicPlaying} />
         </div>
       )}
     </div>

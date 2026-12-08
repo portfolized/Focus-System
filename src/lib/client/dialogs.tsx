@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { GOAL_COLORS } from "@/lib/shared/logic";
+import { useEscape } from "./escape";
 
 // Styled replacements for window.confirm / window.prompt used by the original.
 
@@ -55,6 +56,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     (open.resolve as (v: unknown) => void)(value);
     setOpen(null);
   };
+  useEscape(() => close(open?.kind === "confirm" ? false : null), !!open);
 
   return (
     <DialogContext.Provider value={{ confirm, goalDialog }}>
@@ -62,9 +64,8 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       {open && (
         <div
           className="modal-overlay"
-          style={{ zIndex: 600 }}
+          style={{ zIndex: 870 }}
           onMouseDown={(e) => e.target === e.currentTarget && close(open.kind === "confirm" ? false : null)}
-          onKeyDown={(e) => e.key === "Escape" && close(open.kind === "confirm" ? false : null)}
         >
           {open.kind === "confirm" ? (
             <ConfirmBody opts={open.opts} onClose={close} />

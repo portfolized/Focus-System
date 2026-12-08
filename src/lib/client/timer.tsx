@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { useNow } from "./clock";
 import { useStore } from "./store";
@@ -31,10 +31,18 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
       ? Math.max(0, Math.ceil((focus.endsAt - (now + serverOffset)) / 1000))
       : focus.secondsLeft;
 
+  // Bumped to re-run the advance effect while the timer sits at 00:00.
+  const [retryTick, setRetryTick] = useState(0);
+
   // Phase finished: ask the server to advance it (it logs the session + XP).
+  // If the request fails or is throttled, try again shortly instead of sitting at 00:00.
   useEffect(() => {
-    if (!focus.running || secondsLeft > 0 || pending.current) return;
-    if (Date.now() - lastAdvance.current < 3000) return;
+    if (!focus.running || secondsLeft > 0) return;
+    const wait = 3000 - (Date.now() - lastAdvance.current);
+    if (pending.current || wait > 0) {
+      const t = setTimeout(() => setRetryTick((n) => n + 1), Math.max(wait, 500));
+      return () => clearTimeout(t);
+    }
     pending.current = true;
     lastAdvance.current = Date.now();
     api<{ focus: FocusDTO; events: XpEvent[]; serverTime: number }>("/api/focus")
@@ -45,8 +53,9 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
       .catch(() => {})
       .finally(() => {
         pending.current = false;
+        setRetryTick((n) => n + 1);
       });
-  }, [secondsLeft, focus, applyFocus, handleEvents]);
+  }, [secondsLeft, focus, applyFocus, handleEvents, retryTick]);
 
   // A running phase ended (here, or on the phone): ring, then ask for the next step.
   // Phases don't run into each other: focus → pick a reward break, break → pick the next task.
@@ -55,27 +64,29 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
     const before = prev.current;
     prev.current = focus;
     if (!before.running || focus.running || focus.version === before.version) return;
-    const alarm = data.user.settings.alarmEnabled;
+    // Only ring when the phase really ran out, not when it was ended by hand (here or on the phone).
+    const reachedEnd = before.endsAt !== null && before.endsAt <= Date.now() + serverOffset + 1000;
+    const ring = () => (data.user.settings.alarmEnabled ? playAlarm() : playChime());
     if (before.mode === "work" && breakReady(focus)) {
-      if (alarm) playAlarm();
-      else playChime();
-      notify("Focus session complete 🎉", "Your reward break is unlocked — pick one.");
-      toast("Focus session complete! Pick your reward 🎁", "success");
+      if (reachedEnd) {
+        ring();
+        notify("Focus session complete", "Your break is unlocked. Pick a reward.");
+        toast("Focus session complete. Pick your reward.", "success");
+      }
       setPicker("break");
-    } else if (before.mode !== "work" && focus.mode === "work") {
-      if (alarm) playAlarm();
-      else playChime();
-      notify("Break over ☕", "Pick a task and start your next focus session.");
-      toast("Break over! Ready to focus.", "info");
+    } else if (before.mode !== "work" && focus.mode === "work" && reachedEnd) {
+      ring();
+      notify("Break over", "Pick a task and start your next focus session.");
+      toast("Break over. Ready to focus.", "info");
     }
-  }, [focus, data.user.settings.alarmEnabled, toast, setPicker]);
+  }, [focus, data.user.settings.alarmEnabled, serverOffset, toast, setPicker]);
 
   // Show the countdown in the browser tab while running.
   useEffect(() => {
     document.title = focus.running
       ? `${fmtClock(secondsLeft)} · ${focusModeLabel(focus.mode)} — Focus System`
       : breakReady(focus)
-        ? "🎁 Pick your break — Focus System"
+        ? "Pick your break — Focus System"
         : "Focus System";
   }, [focus, secondsLeft]);
 

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleCheck, Circle, Gift, Pause, Play, Plus, Repeat, Smartphone, X, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, CircleCheck, Circle, Gift, Pause, Play, Plus, Repeat, Smartphone, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
+import { useDialogs } from "@/lib/client/dialogs";
+import { useEscape } from "@/lib/client/escape";
 import { breakCategoriesFor, breakLabel, breakReady, customBreaksFor, isMidPhase, randomBreak } from "@/lib/client/breaks";
 import type { BreakSuggestion } from "@/lib/client/breaks";
 import { requestNotificationPermission } from "@/lib/client/sound";
@@ -14,6 +17,32 @@ export function useAttachedTask() {
   const { data } = useStore();
   const id = data.focus.attachedTaskId;
   return id ? (data.tasks.find((t) => t.id === id) ?? null) : null;
+}
+
+/**
+ * "Focus on this task" (task cards, main task): attaches it and opens the timer.
+ * If a session is already under way on another task, ask before moving it.
+ */
+export function useFocusOnTask() {
+  const { data, attachTask } = useStore();
+  const { confirm } = useDialogs();
+  const router = useRouter();
+  return async (taskId: string) => {
+    const f = data.focus;
+    if (f.attachedTaskId !== taskId) {
+      const inSession = f.mode === "work" && (f.running || isMidPhase(f)) && f.attachedTaskId !== null;
+      if (inSession) {
+        const ok = await confirm({
+          title: "Switch the current session to this task?",
+          message: "The session in progress continues on the new task.",
+          confirmLabel: "Switch task",
+        });
+        if (!ok) return;
+      }
+      await attachTask(taskId);
+    }
+    router.push("/focus");
+  };
 }
 
 /**
@@ -55,12 +84,7 @@ export function usePrimaryFocus() {
 /** Rendered once in the app shell; shows whichever focus pop-up is open. */
 export default function FocusPickers() {
   const { picker, setPicker } = useStore();
-  useEffect(() => {
-    if (!picker) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicker(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [picker, setPicker]);
+  useEscape(() => setPicker(null), picker !== null);
 
   if (picker === "task" || picker === "switch") return <TaskPicker switching={picker === "switch"} />;
   if (picker === "break") return <BreakPicker />;
@@ -143,12 +167,12 @@ function TaskPicker({ switching }: { switching: boolean }) {
   const empty = !todays.length && !overdue.length && !queued.length && !upcoming.length;
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPicker(null)}>
+    <div className="modal-overlay picker-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPicker(null)}>
       <div className="modal modal-lg picker" role="dialog" aria-modal="true" aria-label="Choose a task to focus on">
         <div className="modal-head">
           <div>
             <h3>{switching ? "Switch task" : "What will you focus on?"}</h3>
-            <p className="muted small">Pick one task for this {minutes}-minute session. One thing at a time.</p>
+            <p className="muted small">One task for this {minutes}-minute session.</p>
           </div>
           <button className="icon-btn" onClick={() => setPicker(null)} aria-label="Close">
             <X />
@@ -196,13 +220,18 @@ function TaskPicker({ switching }: { switching: boolean }) {
 
 // ------------------------------------------------------------------ break picker
 
+/** Suggested ideas shown before "More ideas": one from each category first, so the mix stays varied. */
+const IDEAS_SHOWN = 6;
+
 function BreakPicker() {
   const { data, setPicker, startBreak } = useStore();
   const f = data.focus;
   const st = data.user.settings;
-  const changing = f.running;
+  // A break already under way (running or paused part-way) keeps its time: only the reward changes.
+  const changing = f.running || isMidPhase(f);
   const [mode, setMode] = useState<"shortBreak" | "longBreak">(f.mode === "longBreak" ? "longBreak" : "shortBreak");
   const [screenFree, setScreenFree] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   // Focus is running (e.g. started on the phone meanwhile): nothing to pick.
   useEffect(() => {
@@ -210,13 +239,20 @@ function BreakPicker() {
   }, [f.mode, setPicker]);
   if (f.mode === "work") return null;
 
-  const mins = mode === "longBreak" ? st.pomoLongBreak : st.pomoShortBreak;
-  const custom = customBreaksFor(st.customBreaks ?? [], mode);
+  const length = changing ? (f.mode as "shortBreak" | "longBreak") : mode;
+  const mins = length === "longBreak" ? st.pomoLongBreak : st.pomoShortBreak;
   const keep = (b: BreakSuggestion) => !screenFree || !b.screen;
+  const custom = customBreaksFor(st.customBreaks ?? [], length).filter(keep);
+  const categories = breakCategoriesFor(length).map((c) => c.items.filter(keep));
+  const ideas: BreakSuggestion[] = [];
+  for (let i = 0; categories.some((c) => i < c.length); i++) {
+    for (const c of categories) if (c[i]) ideas.push(c[i]);
+  }
+  const shown = showAll ? ideas : ideas.slice(0, IDEAS_SHOWN);
 
   const pick = async (activity: string | null) => {
     setPicker(null);
-    await startBreak(changing ? (f.mode as "shortBreak" | "longBreak") : mode, activity);
+    await startBreak(length, activity);
   };
 
   const tile = (b: BreakSuggestion, i: number) => (
@@ -228,15 +264,13 @@ function BreakPicker() {
   );
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPicker(null)}>
+    <div className="modal-overlay picker-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPicker(null)}>
       <div className="modal modal-xl picker" role="dialog" aria-modal="true" aria-label="Pick your break reward">
         <div className="modal-head">
           <div>
-            <h3>{changing ? "Change your reward" : "🎉 Focus done! Pick your reward"}</h3>
+            <h3>{changing ? "Change your reward" : "Focus done. Pick your reward"}</h3>
             <p className="muted small">
-              {changing
-                ? "Your break keeps its time — only the reward changes."
-                : `You earned it. Choose what to do on your ${mins}-minute break.`}
+              {changing ? "Your break keeps its time." : `${mins}-minute break.`}
             </p>
           </div>
           <button className="icon-btn" onClick={() => setPicker(null)} aria-label="Close">
@@ -248,8 +282,8 @@ function BreakPicker() {
           <div className="break-lengths">
             {(
               [
-                ["shortBreak", "Quick treat", st.pomoShortBreak],
-                ["longBreak", "Bigger treat", st.pomoLongBreak],
+                ["shortBreak", "Short break", st.pomoShortBreak],
+                ["longBreak", "Long break", st.pomoLongBreak],
               ] as const
             ).map(([m, label, minutes]) => (
               <button key={m} className={`break-length ${mode === m ? "on" : ""}`} onClick={() => setMode(m)}>
@@ -263,12 +297,12 @@ function BreakPicker() {
         )}
 
         <div className="btn-row">
-          <button className="btn btn-primary" onClick={() => pick(breakLabel(randomBreak(mode, st.customBreaks ?? [], screenFree)))}>
+          <button className="btn btn-primary" onClick={() => pick(breakLabel(randomBreak(length, st.customBreaks ?? [], screenFree)))}>
             <Gift /> Surprise me
           </button>
           <button
             type="button"
-            className={`toggle-chip toggle-chip-green ${screenFree ? "on" : ""}`}
+            className={`toggle-chip ${screenFree ? "on" : ""}`}
             aria-pressed={screenFree}
             onClick={() => setScreenFree((v) => !v)}
           >
@@ -283,22 +317,22 @@ function BreakPicker() {
         <div className="picker-list">
           {custom.length > 0 && (
             <div className="pick-section">
-              <div className="eyebrow">⭐ Your breaks</div>
-              <div className="break-grid">{custom.filter(keep).map(tile)}</div>
+              <div className="eyebrow">Your breaks</div>
+              <div className="break-grid">{custom.map(tile)}</div>
             </div>
           )}
-          {breakCategoriesFor(mode).map(
-            (c) =>
-              c.items.some(keep) && (
-                <div className="pick-section" key={c.name}>
-                  <div className="eyebrow">
-                    {c.emoji} {c.name}
-                  </div>
-                  <div className="break-grid">{c.items.filter(keep).map(tile)}</div>
-                </div>
-              ),
+          {shown.length > 0 && (
+            <div className="pick-section">
+              <div className="eyebrow">Ideas</div>
+              <div className="break-grid">{shown.map(tile)}</div>
+            </div>
           )}
-          <p className="muted small">Add your own rewards in Settings → Break rewards.</p>
+          {ideas.length > IDEAS_SHOWN && (
+            <button className="btn btn-ghost btn-sm more-ideas" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
+              {showAll ? "Fewer ideas" : "More ideas"} <ChevronDown className={showAll ? "flip" : ""} />
+            </button>
+          )}
+          <p className="muted small">Add your own rewards in Settings.</p>
         </div>
       </div>
     </div>

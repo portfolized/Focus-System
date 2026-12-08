@@ -19,6 +19,7 @@ import type {
   BootstrapDTO,
   FocusDTO,
   GoalDTO,
+  GoogleStatusDTO,
   TaskDTO,
   UserDTO,
   UserSettings,
@@ -32,7 +33,8 @@ export type FocusMode = "work" | "shortBreak" | "longBreak";
 export interface UIState {
   searchQuery: string;
   activeGoalId: string | null;
-  selectedDate: string;
+  /** A day the user picked (calendar / quick add); null = follow today. */
+  selectedDate: string | null;
   calendarMonth: number;
   calendarYear: number;
   analyticsPeriod: AnalyticsPeriod;
@@ -95,6 +97,7 @@ interface Store {
   handleEvents: (events: XpEvent[] | undefined) => void;
   updateSettings: (patch: Partial<UserSettings>) => Promise<boolean>;
   setUser: (user: UserDTO) => void;
+  setGoogle: (google: GoogleStatusDTO) => void;
 
   editingTaskId: string | null | undefined; // undefined = closed, null = new task
   openTaskEditor: (id: string | null) => void;
@@ -135,7 +138,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     return {
       searchQuery: "",
       activeGoalId: null,
-      selectedDate: initial.today,
+      selectedDate: null,
       calendarMonth: m - 1,
       calendarYear: y,
       analyticsPeriod: "week",
@@ -147,6 +150,22 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   const [levelUp, setLevelUp] = useState<number | null>(null);
   const [picker, setPicker] = useState<FocusPicker>(null);
   const refreshing = useRef(false);
+  const refreshToken = useRef(0);
+  // Bumped when a local (optimistic) change starts and ends; a sync that started before
+  // the latest change, or while one is in flight, must not overwrite it.
+  const mutationSeq = useRef(0);
+  const pendingMutations = useRef(0);
+
+  const track = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
+    mutationSeq.current++;
+    pendingMutations.current++;
+    try {
+      return await run();
+    } finally {
+      pendingMutations.current--;
+      mutationSeq.current++;
+    }
+  }, []);
 
   const setUi = useCallback((patch: Partial<UIState>) => setUiState((u) => ({ ...u, ...patch })), []);
 
@@ -173,38 +192,47 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     [toast],
   );
 
-  const refresh = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    try {
-      const fresh = await api<BootstrapDTO>("/api/bootstrap");
-      setData(fresh);
-      setServerOffset(fresh.serverTime - Date.now());
-      setOnline(true);
-      handleEvents(fresh.events);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 0) setOnline(false);
-    } finally {
-      refreshing.current = false;
-    }
-  }, [handleEvents]);
+  /** force = explicit reload (after an error, an import...): always applies the result. */
+  const sync = useCallback(
+    async (force: boolean) => {
+      if (refreshing.current && !force) return;
+      refreshing.current = true;
+      const token = ++refreshToken.current;
+      const startedAt = mutationSeq.current;
+      try {
+        const fresh = await api<BootstrapDTO>("/api/bootstrap");
+        if (token !== refreshToken.current) return; // a newer sync superseded this one
+        setServerOffset(fresh.serverTime - Date.now());
+        setOnline(true);
+        const stale = !force && (mutationSeq.current !== startedAt || pendingMutations.current > 0);
+        if (!stale) setData(fresh);
+        handleEvents(fresh.events);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 0) setOnline(false);
+      } finally {
+        if (token === refreshToken.current) refreshing.current = false;
+      }
+    },
+    [handleEvents],
+  );
+  const refresh = useCallback(() => sync(true), [sync]);
 
   // Keep in sync with the mobile app / other tabs, and roll over at midnight.
   useEffect(() => {
     const onFocus = () => {
-      if (!document.hidden) refresh();
+      if (!document.hidden) sync(false);
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("online", onFocus);
-    const sync = setInterval(() => !document.hidden && refresh(), SYNC_INTERVAL_MS);
+    const timer = setInterval(() => !document.hidden && sync(false), SYNC_INTERVAL_MS);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("online", onFocus);
-      clearInterval(sync);
+      clearInterval(timer);
     };
-  }, [refresh]);
+  }, [sync]);
 
   // ---------- local mutation helpers ----------
   const putTask = useCallback((task: TaskDTO) => {
@@ -224,7 +252,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   const createTask = useCallback(
     async (input: NewTaskInput) => {
       try {
-        const { task } = await api<{ task: TaskDTO }>("/api/tasks", { method: "POST", body: input });
+        const { task } = await track(() => api<{ task: TaskDTO }>("/api/tasks", { method: "POST", body: input }));
         putTask(task);
         setData((d) => (d.streakDays.includes(today) ? d : { ...d, streakDays: [...d.streakDays, today] }));
         return task;
@@ -233,16 +261,18 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return null;
       }
     },
-    [putTask, fail, today],
+    [putTask, fail, today, track],
   );
 
   const updateTask = useCallback(
     async (id: string, patch: TaskPatch) => {
       try {
-        const res = await api<{ task: TaskDTO; events: XpEvent[] }>(`/api/tasks/${id}`, {
-          method: "PATCH",
-          body: patch,
-        });
+        const res = await track(() =>
+          api<{ task: TaskDTO; events: XpEvent[] }>(`/api/tasks/${id}`, {
+            method: "PATCH",
+            body: patch,
+          }),
+        );
         putTask(res.task);
         handleEvents(res.events);
         return res.task;
@@ -252,7 +282,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return null;
       }
     },
-    [putTask, handleEvents, fail, refresh],
+    [putTask, handleEvents, fail, refresh, track],
   );
 
   const toggleComplete = useCallback(
@@ -308,28 +338,39 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       if (!skipConfirm && !(await confirm({ title: "Delete this task?", confirmLabel: "Delete", danger: true }))) {
         return false;
       }
-      const before = data.tasks;
+      const index = data.tasks.findIndex((t) => t.id === id);
+      const removed = data.tasks[index];
       setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }));
       try {
-        await api(`/api/tasks/${id}`, { method: "DELETE" });
+        await track(() => api(`/api/tasks/${id}`, { method: "DELETE" }));
         return true;
       } catch (err) {
-        setData((d) => ({ ...d, tasks: before }));
+        // Put back just this task; everything else may have changed meanwhile.
+        if (removed) {
+          setData((d) => {
+            if (d.tasks.some((t) => t.id === id)) return d;
+            const tasks = [...d.tasks];
+            tasks.splice(Math.min(index, tasks.length), 0, removed);
+            return { ...d, tasks };
+          });
+        }
         fail(err);
         return false;
       }
     },
-    [confirm, data.tasks, fail],
+    [confirm, data.tasks, fail, track],
   );
 
   const addSubtask = useCallback(
     async (taskId: string, title: string) => {
       if (!title.trim()) return null;
       try {
-        const { task } = await api<{ task: TaskDTO }>(`/api/tasks/${taskId}/subtasks`, {
-          method: "POST",
-          body: { title },
-        });
+        const { task } = await track(() =>
+          api<{ task: TaskDTO }>(`/api/tasks/${taskId}/subtasks`, {
+            method: "POST",
+            body: { title },
+          }),
+        );
         putTask(task);
         return task;
       } catch (err) {
@@ -337,7 +378,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return null;
       }
     },
-    [putTask, fail],
+    [putTask, fail, track],
   );
 
   const updateSubtask = useCallback(
@@ -349,10 +390,12 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         ),
       }));
       try {
-        const res = await api<{ task: TaskDTO; events: XpEvent[] }>(`/api/tasks/${taskId}/subtasks/${subId}`, {
-          method: "PATCH",
-          body: patch,
-        });
+        const res = await track(() =>
+          api<{ task: TaskDTO; events: XpEvent[] }>(`/api/tasks/${taskId}/subtasks/${subId}`, {
+            method: "PATCH",
+            body: patch,
+          }),
+        );
         putTask(res.task);
         handleEvents(res.events);
       } catch (err) {
@@ -360,7 +403,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         refresh();
       }
     },
-    [putTask, handleEvents, fail, refresh],
+    [putTask, handleEvents, fail, refresh, track],
   );
 
   const deleteSubtask = useCallback(
@@ -370,14 +413,16 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         tasks: d.tasks.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subId) } : t)),
       }));
       try {
-        const { task } = await api<{ task: TaskDTO }>(`/api/tasks/${taskId}/subtasks/${subId}`, { method: "DELETE" });
+        const { task } = await track(() =>
+          api<{ task: TaskDTO }>(`/api/tasks/${taskId}/subtasks/${subId}`, { method: "DELETE" }),
+        );
         putTask(task);
       } catch (err) {
         fail(err);
         refresh();
       }
     },
-    [putTask, fail, refresh],
+    [putTask, fail, refresh, track],
   );
 
   // ---------- goals ----------
@@ -389,16 +434,18 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     });
     if (!res) return;
     try {
-      const { goal } = await api<{ goal: GoalDTO }>("/api/goals", {
-        method: "POST",
-        body: { title: res.name, color: res.color },
-      });
+      const { goal } = await track(() =>
+        api<{ goal: GoalDTO }>("/api/goals", {
+          method: "POST",
+          body: { title: res.name, color: res.color },
+        }),
+      );
       setData((d) => ({ ...d, goals: [...d.goals, goal] }));
       toast("New Goal created!", "success");
     } catch (err) {
       fail(err);
     }
-  }, [goalDialog, toast, fail]);
+  }, [goalDialog, toast, fail, track]);
 
   const editGoal = useCallback(
     async (id: string) => {
@@ -407,17 +454,19 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       const res = await goalDialog({ title: "Edit goal", initialName: g.title, initialColor: g.color });
       if (!res) return;
       try {
-        const { goal } = await api<{ goal: GoalDTO }>(`/api/goals/${id}`, {
-          method: "PATCH",
-          body: { title: res.name, color: res.color },
-        });
+        const { goal } = await track(() =>
+          api<{ goal: GoalDTO }>(`/api/goals/${id}`, {
+            method: "PATCH",
+            body: { title: res.name, color: res.color },
+          }),
+        );
         setData((d) => ({ ...d, goals: d.goals.map((x) => (x.id === id ? goal : x)) }));
         toast("Goal updated", "success");
       } catch (err) {
         fail(err);
       }
     },
-    [data.goals, goalDialog, toast, fail],
+    [data.goals, goalDialog, toast, fail, track],
   );
 
   const deleteGoal = useCallback(
@@ -432,7 +481,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       });
       if (!ok) return false;
       try {
-        await api(`/api/goals/${id}`, { method: "DELETE" });
+        await track(() => api(`/api/goals/${id}`, { method: "DELETE" }));
         setData((d) => ({
           ...d,
           goals: d.goals.filter((x) => x.id !== id),
@@ -445,7 +494,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return false;
       }
     },
-    [data.goals, confirm, fail],
+    [data.goals, confirm, fail, track],
   );
 
   // ---------- focus ----------
@@ -457,10 +506,12 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   const focusAction = useCallback(
     async (action: FocusActionName) => {
       try {
-        const res = await api<{ focus: FocusDTO; events: XpEvent[]; serverTime: number }>("/api/focus", {
-          method: "POST",
-          body: { action },
-        });
+        const res = await track(() =>
+          api<{ focus: FocusDTO; events: XpEvent[]; serverTime: number }>("/api/focus", {
+            method: "POST",
+            body: { action },
+          }),
+        );
         applyFocus(res.focus, res.serverTime);
         handleEvents(res.events);
         return res.focus;
@@ -469,78 +520,90 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return null;
       }
     },
-    [applyFocus, handleEvents, fail],
+    [applyFocus, handleEvents, fail, track],
   );
 
   const setFocusMode = useCallback(
     async (mode: FocusMode) => {
       try {
-        const res = await api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
-          method: "POST",
-          body: { action: "mode", mode },
-        });
+        const res = await track(() =>
+          api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
+            method: "POST",
+            body: { action: "mode", mode },
+          }),
+        );
         applyFocus(res.focus, res.serverTime);
       } catch (err) {
         fail(err);
       }
     },
-    [applyFocus, fail],
+    [applyFocus, fail, track],
   );
 
   const startFocus = useCallback(
     async (taskId: string) => {
       setData((d) => ({ ...d, focus: { ...d.focus, attachedTaskId: taskId } }));
       try {
-        const res = await api<{ focus: FocusDTO; events: XpEvent[]; serverTime: number }>("/api/focus", {
-          method: "POST",
-          body: { action: "start", taskId },
-        });
+        const res = await track(() =>
+          api<{ focus: FocusDTO; events: XpEvent[]; serverTime: number }>("/api/focus", {
+            method: "POST",
+            body: { action: "start", taskId },
+          }),
+        );
         applyFocus(res.focus, res.serverTime);
         handleEvents(res.events);
         return res.focus;
       } catch (err) {
         fail(err);
+        refresh(); // roll back the optimistic attachedTaskId
         return null;
       }
     },
-    [applyFocus, handleEvents, fail],
+    [applyFocus, handleEvents, fail, refresh, track],
   );
 
   const startBreak = useCallback(
     async (mode: "shortBreak" | "longBreak", activity: string | null) => {
       try {
-        const res = await api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
-          method: "POST",
-          body: { action: "break", mode, activity },
-        });
+        const res = await track(() =>
+          api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
+            method: "POST",
+            body: { action: "break", mode, activity },
+          }),
+        );
         applyFocus(res.focus, res.serverTime);
       } catch (err) {
         fail(err);
       }
     },
-    [applyFocus, fail],
+    [applyFocus, fail, track],
   );
 
   const attachTask = useCallback(
     async (taskId: string | null) => {
       setData((d) => ({ ...d, focus: { ...d.focus, attachedTaskId: taskId } }));
       try {
-        const res = await api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
-          method: "POST",
-          body: { action: "attach", taskId },
-        });
+        const res = await track(() =>
+          api<{ focus: FocusDTO; serverTime: number }>("/api/focus", {
+            method: "POST",
+            body: { action: "attach", taskId },
+          }),
+        );
         applyFocus(res.focus, res.serverTime);
       } catch (err) {
         fail(err);
+        refresh(); // roll back the optimistic attachedTaskId
       }
     },
-    [applyFocus, fail],
+    [applyFocus, fail, refresh, track],
   );
 
   const updateSettings = useCallback(
     async (patch: Partial<UserSettings>) => {
       try {
-        const res = await api<{ user: UserDTO; focus: FocusDTO }>("/api/settings", { method: "PATCH", body: patch });
+        const res = await track(() =>
+          api<{ user: UserDTO; focus: FocusDTO }>("/api/settings", { method: "PATCH", body: patch }),
+        );
         setData((d) => ({ ...d, user: res.user, focus: res.focus }));
         return true;
       } catch (err) {
@@ -548,10 +611,11 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         return false;
       }
     },
-    [fail],
+    [fail, track],
   );
 
   const setUser = useCallback((user: UserDTO) => setData((d) => ({ ...d, user })), []);
+  const setGoogle = useCallback((google: GoogleStatusDTO) => setData((d) => ({ ...d, google })), []);
 
   const value = useMemo<Store>(
     () => ({
@@ -586,6 +650,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       handleEvents,
       updateSettings,
       setUser,
+      setGoogle,
       editingTaskId,
       openTaskEditor: setEditingTaskId,
       closeTaskEditor: () => setEditingTaskId(undefined),
@@ -599,7 +664,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     [
       data, today, online, serverOffset, ui, setUi, refresh, createTask, updateTask, toggleComplete, scheduleTask, toggleFrog,
       clearFrog, deleteTask, addSubtask, updateSubtask, deleteSubtask, createGoal, editGoal, deleteGoal,
-      focusAction, setFocusMode, startFocus, startBreak, picker, attachTask, applyFocus, handleEvents, updateSettings, setUser, editingTaskId, overlayOpen,
+      focusAction, setFocusMode, startFocus, startBreak, picker, attachTask, applyFocus, handleEvents, updateSettings, setUser, setGoogle, editingTaskId, overlayOpen,
       musicPlaying, levelUp,
     ],
   );

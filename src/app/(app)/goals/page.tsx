@@ -13,14 +13,10 @@ export default function GoalsPage() {
 
   return (
     <div className="page">
-      <section className="card hero-card goals-hero">
+      <section className="page-head">
         <div>
-          <div className="eyebrow">Goals</div>
-          <h1>What you have done, and what is next</h1>
-          <p className="muted">
-            Open a goal to see its finished tasks and a queue of ideas. Queue tasks have no date — send one to today
-            or any day when you are ready.
-          </p>
+          <h1>Goals</h1>
+          <p className="muted">Open a goal to see what is done and what is queued next.</p>
         </div>
         <button className="btn btn-primary" onClick={createGoal}>
           <Plus /> New goal

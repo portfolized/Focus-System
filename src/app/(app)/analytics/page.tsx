@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarCheck, CircleCheck, Timer, TrendingUp } from "lucide-react";
+import FocusHub from "@/components/FocusHub";
 import { tasksForDate, useStore, type AnalyticsPeriod } from "@/lib/client/store";
 import { focusMinutes, sessionsOn } from "@/lib/client/progress";
 import { fmtDateShort, shiftDate } from "@/lib/shared/logic";
@@ -21,10 +22,10 @@ export default function AnalyticsPage() {
   const rate = tasks.length ? Math.round((done.length / tasks.length) * 100) : 0;
   const sessions = days.reduce((s, d) => s + sessionsOn(data, d), 0);
   const minutes = focusMinutes(data, daySet);
-  const bestDay =
-    days
-      .map((ds) => ({ date: ds, done: tasksForDate(data.tasks, ds).filter((x) => x.completed).length }))
-      .sort((a, b) => b.done - a.done)[0] ?? { date: today, done: 0 };
+  const bestDay = days
+    .map((ds) => ({ date: ds, done: tasksForDate(data.tasks, ds).filter((x) => x.completed).length }))
+    .filter((d) => d.done > 0)
+    .sort((a, b) => b.done - a.done)[0];
   const avg = days.length ? Math.round((done.length / days.length) * 10) / 10 : 0;
   const periodLabel = period === "day" ? "Today" : period === "week" ? "Last 7 days" : "Last 30 days";
   const minutesByDay = days.map((ds) => focusMinutes(data, new Set([ds])));
@@ -47,10 +48,15 @@ export default function AnalyticsPage() {
       </div>
 
       <section className="metrics">
-        <Metric icon={<CircleCheck />} tone="teal" label="Completion" value={`${rate}%`} sub={`${done.length} of ${tasks.length} tasks`} />
-        <Metric icon={<TrendingUp />} tone="primary" label="Daily average" value={String(avg)} sub="tasks completed" />
-        <Metric icon={<Timer />} tone="pink" label="Focus time" value={fmtMinutes(minutes)} sub={`${sessions} sessions`} />
-        <Metric icon={<CalendarCheck />} tone="gold" label="Best day" value={String(bestDay.done)} sub={fmtDateShort(bestDay.date)} />
+        <Metric icon={<CircleCheck />} label="Completion" value={`${rate}%`} sub={`${done.length} of ${tasks.length} tasks`} />
+        <Metric icon={<Timer />} label="Focus time" value={fmtMinutes(minutes)} sub={`${sessions} sessions`} />
+        <Metric icon={<TrendingUp />} label="Daily average" value={String(avg)} sub="tasks completed" />
+        <Metric
+          icon={<CalendarCheck />}
+          label="Best day"
+          value={bestDay ? String(bestDay.done) : "—"}
+          sub={bestDay ? fmtDateShort(bestDay.date) : "nothing done yet"}
+        />
       </section>
 
       {period !== "day" && (
@@ -108,6 +114,9 @@ export default function AnalyticsPage() {
         </section>
       </div>
 
+      <div id="hub" />
+      <FocusHub days={days} periodLabel={periodLabel} />
+
       <section className="card">
         <div className="card-head">
           <h3>Activity · last 12 weeks</h3>
@@ -134,9 +143,9 @@ function fmtMinutes(m: number) {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-function Metric({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub: string; tone: string }) {
+function Metric({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub: string }) {
   return (
-    <div className={`card metric tone-${tone}`}>
+    <div className="card metric">
       <span className="stat-icon">{icon}</span>
       <span className="metric-label">{label}</span>
       <strong>{value}</strong>

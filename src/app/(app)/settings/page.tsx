@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { Coffee, Download, Gift, LogOut, Moon, Smartphone, Sofa, Sun, Trash2, Upload } from "lucide-react";
+import FocusGuardCard from "@/components/FocusGuardCard";
+import GoogleCalendarCard from "@/components/GoogleCalendarCard";
 import { useTheme } from "@/lib/client/theme";
 import { api, hardNavigate } from "@/lib/client/api";
 import { useMounted } from "@/lib/client/clock";
@@ -10,9 +12,6 @@ import { useDialogs } from "@/lib/client/dialogs";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import type { BreakIdea, UserDTO } from "@/lib/shared/types";
-
-/** Public address of the Node.js backend that the app talks to. */
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export default function SettingsPage() {
   const { data, setUser, updateSettings, refresh } = useStore();
@@ -218,13 +217,7 @@ export default function SettingsPage() {
             <Smartphone style={{ width: 13, height: 13, verticalAlign: "-2px" }} /> Mobile app
           </h4>
           <p>
-            The Focus System app uses the same account and data. In the app, sign in with <strong>{user.email}</strong>{" "}
-            and set the server address to the backend API:
-          </p>
-          <code>{API_URL}</code>
-          <p>
-            On a phone, use your computer&apos;s network address instead of <code>localhost</code> (for example{" "}
-            <code>http://192.168.1.20:4000</code>).
+            Sign in to the app with <strong>{user.email}</strong> to use the same tasks and goals.
           </p>
         </div>
 
@@ -269,14 +262,18 @@ export default function SettingsPage() {
               <option value={30}>30 minutes before</option>
               <option value={60}>1 hour before</option>
             </select>
-            <small>
-              Tasks with a start time ring on your phone, and ring again at their end time. The website rings when a
-              focus session or break ends.
-            </small>
+            <small>Rings on your phone at a task&apos;s start and end time.</small>
           </div>
         </div>
 
         <BreakRewardsCard />
+
+        {/* useSearchParams (the ?google= result) needs a Suspense boundary for static rendering. */}
+        <Suspense fallback={<div className="settings-card" id="google"><h4>Google Calendar</h4></div>}>
+          <GoogleCalendarCard />
+        </Suspense>
+
+        <FocusGuardCard />
 
         <div className="settings-card">
           <h4>Your data</h4>
@@ -343,6 +340,16 @@ export default function SettingsPage() {
   );
 }
 
+/** First user-visible character, keeping multi-codepoint emoji (flags, skin tones, ZWJ) whole. */
+function firstGrapheme(text: string): string | undefined {
+  if (!text) return undefined;
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    for (const { segment } of seg.segment(text)) return segment;
+  }
+  return [...text][0];
+}
+
 /** Your own break rewards, offered next to the built-in ideas when a focus session ends. */
 function BreakRewardsCard() {
   const { data, updateSettings } = useStore();
@@ -365,7 +372,7 @@ function BreakRewardsCard() {
     const idea: BreakIdea = {
       id: Date.now().toString(36),
       title: title.trim(),
-      emoji: [...emoji.trim()][0] ?? "🎁",
+      emoji: firstGrapheme(emoji.trim()) ?? "🎁",
       length,
     };
     if (await save([...list, idea])) {
@@ -382,7 +389,7 @@ function BreakRewardsCard() {
           {label} · {minutes} min
         </label>
         {items.length === 0 ? (
-          <small>None yet — the built-in ideas are used.</small>
+          <small>None yet</small>
         ) : (
           <div className="break-list">
             {items.map((b) => (
@@ -410,10 +417,7 @@ function BreakRewardsCard() {
       <h4>
         <Gift style={{ width: 13, height: 13, verticalAlign: "-2px" }} /> Break rewards
       </h4>
-      <p>
-        Breaks unlock after each finished focus session, and you pick a reward. Add your own favourites — they show
-        first, next to the built-in ideas.
-      </p>
+      <p>Your own rewards show first when a break unlocks.</p>
       {group("short", "Quick treats (short break)", settings.pomoShortBreak)}
       {group("long", "Bigger treats (long break)", settings.pomoLongBreak)}
       <div className="field">

@@ -2,51 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Flame, Moon, Plus, Search, Sparkles, Sun } from "lucide-react";
-import { useNow } from "@/lib/client/clock";
+import { CloudOff, Flame, Plus, Search } from "lucide-react";
 import { useStore } from "@/lib/client/store";
-import { useTheme } from "@/lib/client/theme";
 import { currentStreak } from "@/lib/client/progress";
 
-function greeting(now: Date) {
-  const h = now.getHours();
-  if (h < 5) return "Burning the midnight oil";
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
-
+/** Slim top bar: search (where it applies), streak, and an offline notice only when offline. */
 export default function Header() {
-  const { data, today, ui, setUi, openTaskEditor } = useStore();
+  const { data, today, ui, setUi, online, openTaskEditor } = useStore();
   const pathname = usePathname();
-  const { theme, toggle } = useTheme();
-  // Clock-dependent text renders after hydration to avoid SSR mismatches.
-  const minute = useNow(60_000);
-  const now = minute === null ? null : new Date(minute);
-  const first = data.user.name.split(/\s+/)[0];
   const streak = currentStreak(data, today);
   const searchable = pathname === "/" || pathname === "/calendar";
 
   return (
     <header className="topbar">
-      <div className="topbar-greeting">
-        <h2>
-          {now ? greeting(now) : "Hello"}
-          {first ? `, ${first}` : ""}
-        </h2>
-        <span>
-          {now
-            ? now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
-            : " "}
-        </span>
-      </div>
-
       {searchable && (
         <label className="search">
           <Search />
           <input
             type="text"
             placeholder="Search tasks"
+            aria-label="Search tasks"
             id="search-input"
             value={ui.searchQuery}
             onChange={(e) => setUi({ searchQuery: e.target.value })}
@@ -56,22 +31,16 @@ export default function Header() {
       )}
 
       <div className="topbar-actions">
-        <Link href="/rewards" className={`chip chip-streak ${streak ? "lit" : ""}`} title="Daily streak">
+        {!online && (
+          <span className="chip chip-offline" title="Changes may not be saved">
+            <CloudOff /> Offline
+          </span>
+        )}
+        <Link href="/rewards" className="chip chip-streak" title="Daily streak" aria-label={`${streak} day streak`}>
           <Flame /> {streak}
         </Link>
-        <Link href="/rewards" className="chip chip-xp" title="Total XP">
-          <Sparkles /> {data.user.xp.toLocaleString()} XP
-        </Link>
-        <button
-          className="icon-btn"
-          onClick={toggle}
-          title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          aria-label="Toggle theme"
-        >
-          {theme === "dark" ? <Sun /> : <Moon />}
-        </button>
-        <button className="btn btn-primary new-task-btn" onClick={() => openTaskEditor(null)} title="New task (Ctrl N)">
-          <Plus /> <span>New task</span>
+        <button className="icon-btn" onClick={() => openTaskEditor(null)} title="New task (Ctrl N)" aria-label="New task">
+          <Plus />
         </button>
       </div>
     </header>

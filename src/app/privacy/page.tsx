@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Target } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 
 export const metadata: Metadata = { title: "Privacy Policy — Focus System" };
 
-const UPDATED = "September 24, 2026";
+const UPDATED = "November 12, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <article className="legal-card">
         <Link href="/" className="brand legal-brand">
           <span className="brand-mark">
-            <Target />
+            <BrandMark />
           </span>
           <span>Focus System</span>
         </Link>
@@ -37,6 +37,25 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Time zone</strong> — so &quot;today&quot; and reminders match your local day.
+          </li>
+          <li>
+            <strong>Screen time (optional, Android)</strong> — if you turn on Focus Guard and grant <em>Usage access</em>,
+            the app reads how long each app was in the foreground on your phone and sends daily totals per app (app
+            name, minutes, number of opens) to your account so you can see them in the Focus hub. The list of apps
+            you chose to block is stored with your settings.
+          </li>
+          <li>
+            <strong>Reel Score (optional, Android)</strong> — with the Focus Guard accessibility service enabled, the
+            app counts how many short videos (Reels, Shorts, TikTok, Spotlight) you scroll past and how many it
+            closed, per platform per day. Only these counts are stored. The service never reads, stores or transmits
+            the content of what you see, your messages or anything you type.
+          </li>
+          <li>
+            <strong>Google Calendar (optional)</strong> — if you connect Google Calendar, we store an encrypted
+            refresh token and the email of the connected account, and we create, update and delete calendar events
+            that mirror your tasks (title, notes, date and time). Importing events creates tasks from their title,
+            notes and time. We only use Google user data to provide this sync; we never share it or use it for ads.
+            You can disconnect at any time, which revokes the token.
           </li>
         </ul>
         <p>
@@ -63,7 +82,19 @@ export default function PrivacyPage() {
           <li><strong>Notifications</strong> — focus countdown, break alarms and task reminders.</li>
           <li><strong>Alarms &amp; reminders</strong> — so session and break alarms ring on time.</li>
           <li><strong>Run at startup</strong> — to restore scheduled reminders after the phone restarts.</li>
+          <li><strong>Full-screen alarms</strong> — so a task or session alarm can appear over the lock screen.</li>
           <li><strong>Internet</strong> — to sync with your account.</li>
+          <li>
+            <strong>Usage access (optional)</strong> — Focus Guard uses it to measure screen time per app and to
+            notice which app is open so blocked apps can be closed during a focus session.
+          </li>
+          <li>
+            <strong>Accessibility service (optional)</strong> — Focus Guard uses the AccessibilityService API only to
+            (1) recognise when a blocked app or a short-video surface (Reels, Shorts, For You, Spotlight) is on
+            screen and close it, and (2) count short videos for your Reel Score. It is not an accessibility tool; it
+            is disclosed and enabled by you in the app, and you can turn it off in Android Settings → Accessibility
+            at any time. It does not collect personal or sensitive data.
+          </li>
         </ul>
 
         <h2>Your choices and rights</h2>

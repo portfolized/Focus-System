@@ -30,7 +30,7 @@ export default function AppShell({ initial, children }: { initial: BootstrapDTO;
 
 function Shell({ children, initialEvents }: { children: ReactNode; initialEvents: BootstrapDTO["events"] }) {
   const pathname = usePathname();
-  const { handleEvents, overlayOpen, setOverlayOpen, editingTaskId, openTaskEditor } = useStore();
+  const { handleEvents, editingTaskId, openTaskEditor } = useStore();
 
   // XP earned by a focus session that finished while no device was open.
   useEffect(() => {
@@ -38,13 +38,9 @@ function Shell({ children, initialEvents }: { children: ReactNode; initialEvents
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Same shortcuts as the original: Esc, Ctrl+K (search), Ctrl+N (new task).
+  // Shortcuts: Ctrl+K (search), Ctrl+N (new task). Esc is handled per layer (lib/client/escape).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && overlayOpen) {
-        setOverlayOpen(false);
-        return;
-      }
       if (e.ctrlKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         document.getElementById("search-input")?.focus();
@@ -58,7 +54,7 @@ function Shell({ children, initialEvents }: { children: ReactNode; initialEvents
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [overlayOpen, setOverlayOpen, editingTaskId, openTaskEditor]);
+  }, [editingTaskId, openTaskEditor]);
 
   return (
     <>

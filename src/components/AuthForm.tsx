@@ -13,11 +13,11 @@ import {
   Mail,
   Smartphone,
   Sun,
-  Target,
   Timer,
   Trophy,
   User,
 } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import { api, clientTimeZone, hardNavigate } from "@/lib/client/api";
 
 const FEATURES = [
@@ -66,7 +66,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         <section className="auth-hero" aria-hidden="true">
           <div className="brand">
             <span className="brand-mark">
-              <Target />
+              <BrandMark />
             </span>
             <span>Focus System</span>
           </div>
@@ -128,7 +128,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         <section className="auth-card">
           <div className="auth-mobile-brand brand">
             <span className="brand-mark">
-              <Target />
+              <BrandMark />
             </span>
             <span>Focus System</span>
           </div>

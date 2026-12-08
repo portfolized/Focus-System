@@ -2,23 +2,20 @@
 
 import { useEffect } from "react";
 import { useStore } from "@/lib/client/store";
+import { useEscape } from "@/lib/client/escape";
 import { rankFor } from "@/lib/client/progress";
 import LevelRing from "./LevelRing";
 
-const CONFETTI = ["#8B7CFF", "#5EEAD4", "#FBBF24", "#FF7A59", "#F472B6", "#60A5FA"];
+const CONFETTI = ["#10B981", "#34D399", "#3B5BA9", "#93ABE6", "#FACC15", "#F1F5F9"];
 
 export default function LevelUp() {
   const { levelUp, dismissLevelUp } = useStore();
+  useEscape(dismissLevelUp, levelUp !== null);
 
   useEffect(() => {
     if (levelUp === null) return;
     const t = setTimeout(dismissLevelUp, 6000);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismissLevelUp();
-    window.addEventListener("keydown", onKey);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => clearTimeout(t);
   }, [levelUp, dismissLevelUp]);
 
   if (levelUp === null) return null;
@@ -42,18 +39,18 @@ export default function LevelUp() {
       </div>
       <div className="levelup-card" onClick={(e) => e.stopPropagation()}>
         <div className="eyebrow">Level up!</div>
-        <LevelRing pct={100} size={120} stroke={8} color={rank.color}>
+        <LevelRing pct={100} size={120} stroke={8} color="var(--accent)">
           <b>{levelUp}</b>
         </LevelRing>
         <h2>You reached level {levelUp}</h2>
         <p>
           {newRank ? (
             <>
-              New rank unlocked: <strong style={{ color: rank.color }}>{rank.title}</strong>
+              New rank unlocked: <strong>{rank.title}</strong>
             </>
           ) : (
             <>
-              Rank: <strong style={{ color: rank.color }}>{rank.title}</strong> — keep the momentum going.
+              Rank: <strong>{rank.title}</strong> — keep the momentum going.
             </>
           )}
         </p>

@@ -34,7 +34,7 @@ export default function CalendarPage() {
 
   const selectDate = (ds: string) => {
     const d = new Date(ds + "T00:00:00");
-    setUi({ selectedDate: ds, calendarMonth: d.getMonth(), calendarYear: d.getFullYear() });
+    setUi({ selectedDate: ds === today ? null : ds, calendarMonth: d.getMonth(), calendarYear: d.getFullYear() });
   };
   const navMonth = (dir: number) => {
     let m = cm + dir;

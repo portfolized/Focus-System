@@ -19,6 +19,7 @@ import {
   Trophy,
 } from "lucide-react";
 import TaskCard from "@/components/TaskCard";
+import SuggestTasks from "@/components/SuggestTasks";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { doneOn, goalTasks } from "@/lib/client/goals";
@@ -36,7 +37,8 @@ export default function GoalDetailPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("queue");
   const [title, setTitle] = useState("");
-  const [addTo, setAddTo] = useState<string | null>(null); // null = queue
+  // null = queue, "today" = whatever today is when adding (rolls over at midnight), or a picked day.
+  const [addTo, setAddTo] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   const goal = goalId ? data.goals.find((g) => g.id === goalId) : null;
@@ -57,15 +59,17 @@ export default function GoalDetailPage() {
   const tasks = goalTasks(data.tasks, goalId);
   const pct = tasks.total ? Math.round((tasks.done.length / tasks.total) * 100) : 0;
 
+  const addDate = addTo === "today" || (addTo !== null && addTo <= today) ? today : addTo;
+
   const add = async () => {
     if (!title.trim() || adding) return;
     setAdding(true);
-    const created = await createTask({ title: title.trim(), goalId, dueDate: addTo });
+    const created = await createTask({ title: title.trim(), goalId, dueDate: addDate });
     setAdding(false);
     if (!created) return;
     setTitle("");
     toast(
-      addTo === null ? "Added to the queue" : addTo === today ? "Added to today" : `Added for ${fmtDateShort(addTo)}`,
+      addDate === null ? "Added to the queue" : addDate === today ? "Added to today" : `Added for ${fmtDateShort(addDate)}`,
       "success",
     );
   };
@@ -104,17 +108,14 @@ export default function GoalDetailPage() {
         )}
       </div>
 
-      <section className="card goal-stats">
-        <div className="goal-stat-row">
-          <Stat value={tasks.done.length} label="Done" tone="success" />
-          <Stat value={tasks.queue.length} label="In queue" tone="teal" />
-          <Stat value={tasks.planned.length} label="Planned" tone="primary" />
-          <Stat value={tasks.sessions} label="Focus sessions" tone="coral" />
-        </div>
-        <div className="bar bar-sm goal-bar-progress">
+      <div className="goal-progress">
+        <span className="muted small">
+          {pct}% done · {tasks.sessions} focus session{tasks.sessions === 1 ? "" : "s"}
+        </span>
+        <div className="bar bar-xs goal-bar-progress">
           <i style={{ width: `${pct}%` }} />
         </div>
-      </section>
+      </div>
 
       <section className="card quick-add">
         <div className="quick-row">
@@ -133,15 +134,15 @@ export default function GoalDetailPage() {
         <div className="quick-options">
           <button
             type="button"
-            className={`toggle-chip toggle-chip-teal ${addTo === null ? "on" : ""}`}
+            className={`toggle-chip ${addDate === null ? "on" : ""}`}
             onClick={() => setAddTo(null)}
           >
             <ListEnd /> Queue (no date)
           </button>
           <button
             type="button"
-            className={`toggle-chip toggle-chip-teal ${addTo === today ? "on" : ""}`}
-            onClick={() => setAddTo(today)}
+            className={`toggle-chip ${addDate === today ? "on" : ""}`}
+            onClick={() => setAddTo("today")}
           >
             <Sun /> Today
           </button>
@@ -149,11 +150,13 @@ export default function GoalDetailPage() {
             type="date"
             min={today}
             aria-label="Pick a day"
-            value={addTo && addTo !== today ? addTo : ""}
+            value={addDate && addDate !== today ? addDate : ""}
             onChange={(e) => setAddTo(e.target.value || null)}
           />
         </div>
       </section>
+
+      {goalId && <SuggestTasks goalId={goalId} dueDate={null} />}
 
       <div className="segmented goal-tabs" role="tablist">
         {tabs.map(({ key, label, count, icon: Icon }) => (
@@ -172,7 +175,6 @@ export default function GoalDetailPage() {
           </div>
         ) : (
           <div className="task-list">
-            <p className="muted small">Not on any day yet. Send a task to today, or pick any day.</p>
             {tasks.queue.map((t) => (
               <QueueRow key={t.id} task={t} />
             ))}
@@ -195,15 +197,6 @@ export default function GoalDetailPage() {
         ))}
 
       {tab === "done" && <DoneList tasks={tasks.done} />}
-    </div>
-  );
-}
-
-function Stat({ value, label, tone }: { value: number; label: string; tone: string }) {
-  return (
-    <div className={`goal-stat tone-${tone}`}>
-      <strong>{value}</strong>
-      <span>{label}</span>
     </div>
   );
 }

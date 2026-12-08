@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Trash2, X, Zap } from "lucide-react";
+import { useRef, useState } from "react";
+import { Plus, Sparkles, Trash2, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { api } from "@/lib/client/api";
-import { timeToMinutes, XP_REWARDS } from "@/lib/shared/logic";
+import { useEscape } from "@/lib/client/escape";
+import { suggestSteps, useAiEnabled } from "@/lib/client/ai";
+import { timeToMinutes } from "@/lib/shared/logic";
 import type { Eisenhower, TaskDTO } from "@/lib/shared/types";
 
 interface DraftSub {
@@ -49,7 +51,9 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
   const [goalId, setGoalId] = useState(t ? (t.goalId ?? "") : (ui.activeGoalId ?? ""));
   const [description, setDescription] = useState(t?.description ?? "");
   // "" = the goal's queue (no date yet).
-  const [dueDate, setDueDate] = useState(t ? (t.dueDate ?? "") : ui.selectedDate > today ? ui.selectedDate : today);
+  const [dueDate, setDueDate] = useState(
+    t ? (t.dueDate ?? "") : ui.selectedDate && ui.selectedDate > today ? ui.selectedDate : today,
+  );
   const [startTime, setStartTime] = useState(t?.startTime ?? "");
   const [endTime, setEndTime] = useState(t?.endTime ?? "");
   const [eisenhower, setEisenhower] = useState<Eisenhower | null>(t?.eisenhower ?? null);
@@ -59,12 +63,37 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
   );
   const [newSub, setNewSub] = useState("");
   const [saving, setSaving] = useState(false);
+  // Synchronous guard: Enter pressed twice must not create the task twice.
+  const savingRef = useRef(false);
+  const aiEnabled = useAiEnabled();
+  const [suggesting, setSuggesting] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeTaskEditor();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [closeTaskEditor]);
+  useEscape(closeTaskEditor);
+
+  const suggest = async () => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return toast("Add a title first", "error");
+    if (suggesting) return;
+    setSuggesting(true);
+    try {
+      const steps = await suggestSteps(
+        cleanTitle,
+        description,
+        subs.map((s) => s.title),
+      );
+      const have = new Set(subs.map((s) => s.title.trim().toLowerCase()));
+      const fresh = steps.map((x) => x.trim()).filter((x) => x && !have.has(x.toLowerCase()));
+      if (!fresh.length) toast("No new steps to suggest", "info");
+      setSubs((all) => [
+        ...all,
+        ...fresh.map((title) => ({ id: null, key: crypto.randomUUID(), title, completed: false })),
+      ]);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not suggest steps", "error");
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   const addSub = () => {
     if (!newSub.trim()) return;
@@ -73,6 +102,7 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
   };
 
   const save = async () => {
+    if (savingRef.current) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) return toast("Title is required", "error");
     const due = dueDate || null;
@@ -83,7 +113,12 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
       return toast("Cannot set a start time in the past for today", "error");
     }
 
+    savingRef.current = true;
     setSaving(true);
+    const done = () => {
+      savingRef.current = false;
+      setSaving(false);
+    };
     const fields = {
       title: cleanTitle,
       goalId: goalId || null,
@@ -97,13 +132,13 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
 
     if (!t) {
       const created = await createTask({ ...fields, subtasks: subs.map((s) => ({ title: s.title })) });
-      setSaving(false);
+      done();
       if (created) closeTaskEditor();
       return;
     }
 
     const updated = await updateTask(t.id, fields);
-    if (!updated) return setSaving(false);
+    if (!updated) return done();
 
     // Sync subtask edits made in the modal.
     try {
@@ -126,7 +161,7 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
     } catch {
       toast("Some subtask changes could not be saved", "error");
     }
-    setSaving(false);
+    done();
     closeTaskEditor();
   };
 
@@ -231,11 +266,18 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
           <Zap />
           <div>
             <strong>Main task of the day</strong>
-            <span>Your one most important task · worth +{XP_REWARDS.priorityTask} XP instead of +{XP_REWARDS.task}</span>
+            <span>Your one most important task</span>
           </div>
         </button>
         <div className="field">
-          <label>Subtasks</label>
+          <div className="field-head">
+            <label>Subtasks</label>
+            {aiEnabled && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={suggest} disabled={suggesting}>
+                <Sparkles /> {suggesting ? "Thinking..." : "Suggest steps"}
+              </button>
+            )}
+          </div>
           <div className="sub-edit">
             {subs.map((s) => (
               <div key={s.key} className="input-row">

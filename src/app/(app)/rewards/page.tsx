@@ -15,7 +15,15 @@ import {
 } from "lucide-react";
 import LevelRing from "@/components/LevelRing";
 import { useStore } from "@/lib/client/store";
-import { achievements, currentStreak, longestStreak, playerInfo, RANKS, type Achievement } from "@/lib/client/progress";
+import {
+  achievements,
+  currentStreak,
+  dailyQuests,
+  longestStreak,
+  playerInfo,
+  RANKS,
+  type Achievement,
+} from "@/lib/client/progress";
 import { fmtDateShort, shiftDate, XP_REWARDS } from "@/lib/shared/logic";
 
 const ICONS: Record<Achievement["icon"], typeof Check> = {
@@ -45,6 +53,8 @@ export default function RewardsPage() {
   const best = longestStreak(data.streakDays);
   const active = new Set(data.streakDays);
   const days = Array.from({ length: 35 }, (_, i) => shiftDate(today, i - 34));
+  const quests = dailyQuests(data, today);
+  const questsDone = quests.filter((q) => q.done).length;
 
   return (
     <div className="page">
@@ -55,16 +65,16 @@ export default function RewardsPage() {
         </div>
       </div>
 
-      <section className="card rank-hero" style={{ "--rank": player.rank.color } as React.CSSProperties}>
-        <LevelRing pct={player.pct} size={148} stroke={10} color={player.rank.color}>
+      <section className="card rank-hero">
+        <LevelRing pct={player.pct} size={148} stroke={10} color="var(--accent)">
           <small>Level</small>
           <b>{player.level}</b>
         </LevelRing>
         <div className="rank-hero-body">
           <div className="eyebrow">Current rank</div>
-          <h2 style={{ color: player.rank.color }}>{player.rank.title}</h2>
+          <h2>{player.rank.title}</h2>
           <p className="muted">
-            {data.user.xp.toLocaleString()} XP total · {100 - player.xpInLevel} XP to level {player.level + 1}
+            {data.user.xp.toLocaleString("en-US")} XP total · {100 - player.xpInLevel} XP to level {player.level + 1}
             {player.rank.next && (
               <>
                 {" "}
@@ -73,7 +83,7 @@ export default function RewardsPage() {
             )}
           </p>
           <div className="bar bar-lg">
-            <i style={{ width: `${player.pct}%`, background: player.rank.color }} />
+            <i style={{ width: `${player.pct}%` }} />
           </div>
         </div>
         <div className="rank-hero-stats">
@@ -90,6 +100,33 @@ export default function RewardsPage() {
             <span>achievements</span>
           </div>
         </div>
+      </section>
+
+      <section className="card quests-card">
+        <div className="card-head">
+          <h3>
+            <Target /> Daily quests
+          </h3>
+          <span className="count-pill">
+            {questsDone}/{quests.length}
+          </span>
+        </div>
+        <ul className="quests">
+          {quests.map((q) => (
+            <li key={q.id} className={q.done ? "done" : ""}>
+              <span className="quest-check">{q.done && <Check />}</span>
+              <div>
+                <span>{q.title}</span>
+                <div className="bar bar-xs">
+                  <i style={{ width: `${Math.min(100, (q.current / q.target) * 100)}%` }} />
+                </div>
+              </div>
+              <em>
+                {q.current}/{q.target}
+              </em>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <div className="grid-2">
@@ -110,10 +147,7 @@ export default function RewardsPage() {
               </li>
             ))}
           </ul>
-          <p className="muted small">
-            Every 100 XP is a new level. Reopening a completed task takes its XP back, so points always match real
-            work.
-          </p>
+          <p className="muted small">Every 100 XP is a new level.</p>
         </section>
 
         <section className="card">
@@ -132,9 +166,7 @@ export default function RewardsPage() {
               />
             ))}
           </div>
-          <p className="muted small">
-            A day counts when you add or complete a task, or finish a focus session. Keep the chain going.
-          </p>
+          <p className="muted small">A day counts when you add or complete a task, or finish a session.</p>
         </section>
       </div>
 
@@ -176,11 +208,7 @@ export default function RewardsPage() {
             const reached = player.level >= r.level;
             const current = player.rank.title === r.title;
             return (
-              <div
-                key={r.title}
-                className={`rank ${reached ? "reached" : ""} ${current ? "current" : ""}`}
-                style={{ "--rank": r.color } as React.CSSProperties}
-              >
+              <div key={r.title} className={`rank ${reached ? "reached" : ""} ${current ? "current" : ""}`}>
                 <Crown />
                 <strong>{r.title}</strong>
                 <span>Level {r.level}+</span>
