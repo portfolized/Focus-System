@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CloudOff, Search, Settings } from "lucide-react";
 import { useStore } from "@/lib/client/store";
+import { NowPlaying } from "./FocusSounds";
 
 /** Slim top bar: task search (Today and Calendar), an offline notice, and the Settings gear. */
 export default function Header() {
@@ -29,6 +30,7 @@ export default function Header() {
       )}
 
       <div className="topbar-actions">
+        <NowPlaying />
         {!online && (
           <span className="chip chip-offline" title="Changes may not be saved">
             <CloudOff /> Offline

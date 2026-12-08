@@ -9,7 +9,8 @@ import { useEscape } from "@/lib/client/escape";
 import { breakCategoriesFor, breakLabel, breakReady, customBreaksFor, isMidPhase, randomBreak } from "@/lib/client/breaks";
 import type { BreakSuggestion } from "@/lib/client/breaks";
 import { requestNotificationPermission } from "@/lib/client/sound";
-import { fmtDate, fmtDateShort, timeToMinutes, youtubeId } from "@/lib/shared/logic";
+import { useTimer } from "@/lib/client/timer";
+import { fmtDate, fmtDateShort, timeToMinutes } from "@/lib/shared/logic";
 import type { TaskDTO } from "@/lib/shared/types";
 
 /** The task the timer is working on, if it still exists. */
@@ -51,7 +52,7 @@ export function useFocusOnTask() {
  *  focus finished → pick a reward break · break paused → resume.
  */
 export function usePrimaryFocus() {
-  const { data, focusAction, setPicker, setMusicPlaying } = useStore();
+  const { data, focusAction, setPicker } = useStore();
   const task = useAttachedTask();
   const f = data.focus;
   const isWork = f.mode === "work";
@@ -60,9 +61,8 @@ export function usePrimaryFocus() {
     return {
       label: "Pause",
       icon: Pause,
-      run: async () => {
-        await focusAction("pause");
-        setMusicPlaying(false);
+      run: () => {
+        focusAction("pause");
       },
     };
   }
@@ -70,9 +70,8 @@ export function usePrimaryFocus() {
     return {
       label: "Resume",
       icon: Play,
-      run: async () => {
-        await focusAction("start");
-        if (youtubeId(data.user.settings.youtubeUrl)) setMusicPlaying(true);
+      run: () => {
+        focusAction("start");
       },
     };
   }
@@ -81,10 +80,62 @@ export function usePrimaryFocus() {
   return { label: "Resume", icon: Play, run: () => focusAction("start") };
 }
 
+/**
+ * "Just 2 minutes": starts a normal session (task picker as usual when no task is attached);
+ * after 2:00 a gentle prompt asks whether to keep going.
+ */
+export function useStartTwoMinutes() {
+  const { startFocus, setPicker, setTwoMin } = useStore();
+  const task = useAttachedTask();
+  return async () => {
+    if (task && !task.completed) {
+      requestNotificationPermission();
+      const f = await startFocus(task.id);
+      if (f?.running) setTwoMin("active");
+      return;
+    }
+    setTwoMin("armed");
+    setPicker("task");
+  };
+}
+
+/** "Nice start. Keep going?" once two minutes of a "Just 2 minutes" session have passed. */
+export function TwoMinPrompt({ dark = false }: { dark?: boolean }) {
+  const { data, twoMin, setTwoMin, focusAction } = useStore();
+  const { secondsLeft } = useTimer();
+  const f = data.focus;
+  const elapsed = f.totalSeconds - secondsLeft;
+  if (twoMin !== "active" || !f.running || f.mode !== "work" || elapsed < 120) return null;
+
+  const stop = async () => {
+    setTwoMin(null);
+    const paused = await focusAction("pause");
+    if (paused && !paused.running) await focusAction("reset");
+  };
+
+  return (
+    <div className={`two-min ${dark ? "dark" : ""}`} role="status">
+      <span>Nice start. Keep going?</span>
+      <span className="two-min-actions">
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setTwoMin(null)}>
+          Keep going
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={stop}>
+          Stop here
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** Rendered once in the app shell; shows whichever focus pop-up is open. */
 export default function FocusPickers() {
-  const { picker, setPicker } = useStore();
+  const { picker, setPicker, twoMin, setTwoMin } = useStore();
   useEscape(() => setPicker(null), picker !== null);
+  // The task picker closed without starting: "Just 2 minutes" is off again.
+  useEffect(() => {
+    if (picker === null && twoMin === "armed") setTwoMin(null);
+  }, [picker, twoMin, setTwoMin]);
 
   if (picker === "task" || picker === "switch") return <TaskPicker switching={picker === "switch"} />;
   if (picker === "break") return <BreakPicker />;
@@ -94,7 +145,7 @@ export default function FocusPickers() {
 // ------------------------------------------------------------------ task picker
 
 function TaskPicker({ switching }: { switching: boolean }) {
-  const { data, today, ui, setPicker, createTask, startFocus, attachTask, setMusicPlaying } = useStore();
+  const { data, today, ui, setPicker, createTask, startFocus, attachTask, twoMin, setTwoMin } = useStore();
   const attached = useAttachedTask();
   const [selected, setSelected] = useState<string | null>(attached && !attached.completed ? attached.id : null);
   const [newTitle, setNewTitle] = useState("");
@@ -119,7 +170,7 @@ function TaskPicker({ switching }: { switching: boolean }) {
     } else {
       requestNotificationPermission();
       const f = await startFocus(taskId);
-      if (f?.running && youtubeId(data.user.settings.youtubeUrl)) setMusicPlaying(true);
+      if (twoMin === "armed") setTwoMin(f?.running ? "active" : null);
     }
     setBusy(false);
     setPicker(null);

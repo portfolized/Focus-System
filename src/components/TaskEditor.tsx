@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Plus, Sparkles, Trash2, X, Zap } from "lucide-react";
+import { CalendarX, Plus, Sparkles, Trash2, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { api } from "@/lib/client/api";
@@ -44,7 +44,7 @@ export default function TaskEditor() {
 
 function EditorModal({ task: t }: { task: TaskDTO | null }) {
   const store = useStore();
-  const { data, today, ui, closeTaskEditor, createTask, updateTask, deleteTask, refresh } = store;
+  const { data, today, ui, closeTaskEditor, createTask, updateTask, deleteTask, scheduleTask, refresh } = store;
   const toast = useToast();
 
   const [title, setTitle] = useState(t?.title ?? "");
@@ -168,6 +168,12 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
   const remove = async () => {
     if (!t) return;
     if (await deleteTask(t.id)) closeTaskEditor();
+  };
+
+  const removeDate = async () => {
+    if (!t) return;
+    closeTaskEditor();
+    await scheduleTask(t.id, null);
   };
 
   return (
@@ -315,6 +321,11 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
           {t && (
             <button className="btn btn-ghost danger-text" onClick={remove}>
               <Trash2 /> Delete
+            </button>
+          )}
+          {t && t.dueDate !== null && (
+            <button className="btn btn-ghost" onClick={removeDate} title="Move it to the queue, without a date">
+              <CalendarX /> Remove date
             </button>
           )}
           <span className="spacer" />

@@ -57,6 +57,54 @@ export interface UserSettings {
   reminderMinutes: number;
   customBreaks: BreakIdea[];
   guard: GuardConfig;
+  rewards: RewardsState;
+  /** ISO 4217 code used by the finance tracker, e.g. "USD". */
+  currency: string;
+}
+
+// ---------------------------------------------------------------- personal rewards
+
+/** A treat the user buys with finished focus sessions ("4 sessions → one episode"). */
+export interface RewardItem {
+  id: string;
+  title: string;
+  /** Price in finished focus sessions (1-50). */
+  cost: number;
+}
+
+export interface RewardRedemption {
+  rewardId: string;
+  title: string;
+  cost: number;
+  /** ISO time */
+  at: string;
+}
+
+export interface RewardsState {
+  items: RewardItem[];
+  /** Sessions already spent. Balance = all finished sessions (sum of pomoLogs.sessions) - spent. */
+  spent: number;
+  /** Most recent first, at most 30. */
+  history: RewardRedemption[];
+}
+
+export function normalizeRewards(v: unknown): RewardsState {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const items = Array.isArray(o.items)
+    ? o.items.flatMap((r) =>
+        r && typeof r === "object" && typeof r.id === "string" && typeof r.title === "string"
+          ? [{ id: r.id, title: r.title, cost: Math.min(50, Math.max(1, Math.round(Number(r.cost) || 1))) }]
+          : [],
+      )
+    : [];
+  const history = Array.isArray(o.history)
+    ? o.history.flatMap((h) =>
+        h && typeof h === "object" && typeof h.rewardId === "string" && typeof h.at === "string"
+          ? [{ rewardId: h.rewardId, title: String(h.title ?? ""), cost: Number(h.cost) || 0, at: h.at }]
+          : [],
+      )
+    : [];
+  return { items, spent: Math.max(0, Math.round(Number(o.spent) || 0)), history: history.slice(0, 30) };
 }
 
 // ---------------------------------------------------------------- Focus Guard
@@ -254,4 +302,104 @@ export interface BootstrapDTO {
   events: XpEvent[];
   serverTime: number;
   today: string;
+}
+
+// ---------------------------------------------------------------- finance tracker
+// All amounts are integers in minor units (cents) of the user's currency.
+
+export const ACCOUNT_TYPES = ["cash", "bank", "card", "savings", "investment", "loan"] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+/** Accounts whose balance is money owed (shown as liabilities). */
+export const LIABILITY_TYPES: readonly AccountType[] = ["card", "loan"];
+
+export const TX_KINDS = ["income", "expense", "transfer"] as const;
+export type TxKind = (typeof TX_KINDS)[number];
+
+export const EXPENSE_CATEGORIES = [
+  "Food", "Groceries", "Transport", "Housing", "Bills", "Shopping", "Health",
+  "Entertainment", "Education", "Travel", "Subscriptions", "Gifts", "Other",
+] as const;
+export const INCOME_CATEGORIES = ["Salary", "Business", "Freelance", "Investments", "Gifts", "Refunds", "Other"] as const;
+
+export interface FinanceAccountDTO {
+  id: string;
+  name: string;
+  type: AccountType;
+  openingBalance: number;
+  /** Opening balance plus every transaction. Negative on a card/loan = owed. */
+  balance: number;
+  archived: boolean;
+  sortOrder: number;
+}
+
+export interface TransactionDTO {
+  id: string;
+  kind: TxKind;
+  amount: number;
+  category: string;
+  note: string;
+  date: string; // YYYY-MM-DD
+  accountId: string | null;
+  toAccountId: string | null;
+  createdAt: string;
+}
+
+export interface BudgetDTO {
+  id: string;
+  category: string;
+  monthlyLimit: number;
+}
+
+export interface FinanceCategoryStat {
+  category: string;
+  amount: number;
+  /** Same category last month. */
+  prevAmount: number;
+  count: number;
+  /** Monthly limit when a budget exists for it. */
+  budget: number | null;
+}
+
+export interface FinanceMonthStat {
+  month: string; // YYYY-MM
+  income: number;
+  expense: number;
+  net: number;
+}
+
+export interface FinanceSummaryDTO {
+  currency: string;
+  month: string; // YYYY-MM being viewed
+  accounts: FinanceAccountDTO[];
+  budgets: BudgetDTO[];
+  /** That month's transactions, newest first. */
+  transactions: TransactionDTO[];
+  totals: {
+    netWorth: number;
+    assets: number;
+    liabilities: number; // positive number owed
+    income: number;
+    expense: number;
+    net: number;
+    /** net / income, null without income. */
+    savingsRate: number | null;
+    /** expense / days elapsed in the month (whole month when it's over). */
+    dailyAvgExpense: number;
+    /** Expense pace extrapolated to the end of the month. */
+    projectedExpense: number;
+    prevIncome: number;
+    prevExpense: number;
+    budgetTotal: number;
+    budgetSpent: number;
+    txCount: number;
+    /** Average monthly expense over the trend months that had activity. */
+    avgMonthlyExpense: number;
+  };
+  byCategory: FinanceCategoryStat[]; // expenses, largest first
+  incomeByCategory: { category: string; amount: number }[];
+  /** Last 12 months ending with `month`, oldest first. */
+  trend: FinanceMonthStat[];
+  /** Every day of `month`. */
+  daily: { date: string; income: number; expense: number }[];
+  topExpenses: TransactionDTO[];
 }

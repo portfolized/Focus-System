@@ -2,13 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Plus, Zap } from "lucide-react";
+import { CalendarDays, ChevronDown, ListChecks, Plus, Trash2, Zap } from "lucide-react";
 import TaskCard from "@/components/TaskCard";
 import LegacyImportBanner from "@/components/LegacyImportBanner";
 import SuggestTasks from "@/components/SuggestTasks";
+import CoachLine from "@/components/CoachLine";
+import PlanDay, { planCandidates, type DayPicks } from "@/components/PlanDay";
+import { useStreak, WeekDots } from "@/components/Streak";
 import { tasksForDate, todayTasks, useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
-import { useNow } from "@/lib/client/clock";
+import { useDialogs } from "@/lib/client/dialogs";
+import { useMounted, useNow } from "@/lib/client/clock";
+import { PREF, usePref } from "@/lib/client/prefs";
+import { minutesOn, playerInfo } from "@/lib/client/progress";
 import { fmtDateShort, timeToMinutes } from "@/lib/shared/logic";
 
 function greeting(hour: number) {
@@ -19,8 +25,14 @@ function greeting(hour: number) {
 }
 
 export default function TodayPage() {
-  const { data, today, ui, setUi, updateTask } = useStore();
+  const { data, today, ui, setUi, updateTask, deleteTask, deleteTasks } = useStore();
+  const { confirm } = useDialogs();
   const [showDone, setShowDone] = useState(false);
+  const [showOverdue, setShowOverdue] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [planShown, setPlanShown] = usePref<string | null>(PREF.planShown, null);
+  const [picks] = usePref<DayPicks | null>(PREF.planPicks, null);
+  const mounted = useMounted();
   // Clock-dependent greeting renders after hydration to avoid SSR mismatches.
   const minute = useNow(60_000);
   const first = data.user.name.split(/\s+/)[0];
@@ -29,11 +41,17 @@ export default function TodayPage() {
   const q = ui.searchQuery.trim().toLowerCase();
   const matches = (title: string) => !q || title.toLowerCase().includes(q);
   const tasks = todayTasks(data.tasks, today, null).filter((t) => matches(t.title));
-  // Main task first, then timed tasks in order, then the rest.
+  const pickIds = picks?.date === today ? picks.ids : [];
+  const pickRank = (id: string) => {
+    const i = pickIds.indexOf(id);
+    return i < 0 ? 99 : i;
+  };
+  // Today's picks first, then the main task, then timed tasks in order, then the rest.
   const openTasks = tasks
     .filter((t) => !t.completed)
     .sort(
       (a, b) =>
+        pickRank(a.id) - pickRank(b.id) ||
         Number(b.isPriority) - Number(a.isPriority) ||
         (timeToMinutes(a.startTime) ?? 9999) - (timeToMinutes(b.startTime) ?? 9999),
     );
@@ -46,10 +64,38 @@ export default function TodayPage() {
   const total = allToday.length;
   const rate = total ? Math.round((done / total) * 100) : 0;
   const dateLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
-    weekday: "short",
+    weekday: "long",
     day: "numeric",
-    month: "short",
+    month: "long",
   });
+
+  // Morning plan: first visit of the day, when there is something to pick from.
+  const hasCandidates = planCandidates(data.tasks, today).length > 0;
+  const autoPlan = mounted && planShown !== today && hasCandidates;
+  const closePlan = () => {
+    setPlanShown(today);
+    setPlanOpen(false);
+  };
+
+  const clearOverdue = async () => {
+    const ok = await confirm({
+      title: `Delete ${overdue.length} overdue task${overdue.length === 1 ? "" : "s"}?`,
+      message: "You can undo this for a few seconds.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (ok) deleteTasks(overdue.map((t) => t.id), `Deleted ${overdue.length} overdue task${overdue.length === 1 ? "" : "s"}`);
+  };
+
+  const clearDone = async () => {
+    const ok = await confirm({
+      title: `Delete ${doneTasks.length} done task${doneTasks.length === 1 ? "" : "s"}?`,
+      message: "Your XP, streak and focus history stay.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (ok) deleteTasks(doneTasks.map((t) => t.id), `Cleared ${doneTasks.length} done task${doneTasks.length === 1 ? "" : "s"}`);
+  };
 
   return (
     <div className="page today-page">
@@ -61,13 +107,26 @@ export default function TodayPage() {
           {first ? `, ${first}` : ""}
         </h1>
         <p className="today-sub">
-          <span>
-            {dateLabel} · {total === 0 ? "Nothing planned yet" : `${done} of ${total} done`}
+          <span>{dateLabel}</span>
+          <span className="today-links">
+            {hasCandidates && (
+              <button type="button" className="text-link" onClick={() => setPlanOpen(true)}>
+                Plan my day
+              </button>
+            )}
+            <Link href="/calendar" className="text-link" onClick={() => setUi({ selectedDate: null })}>
+              <CalendarDays aria-hidden="true" /> Calendar
+            </Link>
           </span>
-          <Link href="/calendar" className="text-link" onClick={() => setUi({ selectedDate: null })}>
-            Calendar
-          </Link>
         </p>
+        <CoachLine period="day" cacheKey={today} />
+      </section>
+
+      <section className="today-progress" aria-label="Today">
+        <div className="today-progress-line">
+          <span>{total === 0 ? "Nothing planned yet" : done === total ? "All done for today" : `${done} of ${total} done`}</span>
+          <span className="muted">{total ? `${rate}%` : ""}</span>
+        </div>
         <div
           className="bar bar-xs"
           role="progressbar"
@@ -78,19 +137,29 @@ export default function TodayPage() {
         >
           <i style={{ width: `${rate}%` }} />
         </div>
+        <AtAGlance done={done} total={total} />
       </section>
 
       <section className="today-list" aria-label="Today's tasks">
         <div className="rows task-list">
-          {openTasks.map((t) => (
-            <TaskCard key={t.id} task={t} />
+          {openTasks.map((t, i) => (
+            <TaskCard key={t.id} task={t} next={i === 0 && !q} />
           ))}
           <QuickAdd />
         </div>
         {openTasks.length === 0 && (
-          <p className="muted list-empty">
-            {q ? "No matching tasks." : total ? "Everything is done." : "Your list is clear. Add one clear action."}
-          </p>
+          <div className="empty-note">
+            {q ? (
+              <p>No matching tasks.</p>
+            ) : total ? (
+              <p>Everything is done. Enjoy the rest of your day.</p>
+            ) : (
+              <>
+                <p>Your list is clear.</p>
+                <span>Add one clear action above{hasCandidates ? ", or plan your day from what's waiting" : ""}.</span>
+              </>
+            )}
+          </div>
         )}
         <SuggestTasks goalId={null} dueDate={today} />
       </section>
@@ -99,40 +168,67 @@ export default function TodayPage() {
         <section className="block" aria-labelledby="overdue-title">
           <div className="block-head">
             <h2 className="section-title" id="overdue-title">
-              Overdue
+              <button type="button" className="section-toggle" onClick={() => setShowOverdue((v) => !v)} aria-expanded={showOverdue}>
+                Overdue <span className="count">{overdue.length}</span>
+                <ChevronDown className={showOverdue ? "flip" : ""} aria-hidden="true" />
+              </button>
             </h2>
-            <button
-              className="btn btn-sm btn-ghost"
-              onClick={() => overdue.forEach((t) => updateTask(t.id, { dueDate: today }))}
-            >
-              Move to today
-            </button>
+            <div className="block-actions">
+              <button
+                className="btn btn-sm btn-ghost"
+                onClick={() => overdue.forEach((t) => updateTask(t.id, { dueDate: today }))}
+              >
+                Move to today
+              </button>
+              <button className="btn btn-sm btn-ghost danger-text" onClick={clearOverdue}>
+                Clear overdue
+              </button>
+            </div>
           </div>
-          <ul className="rows overdue-rows">
-            {overdue.slice(0, 5).map((t) => (
-              <li key={t.id}>
-                <span className="row-title">{t.title}</span>
-                <span className="row-end">{fmtDateShort(t.dueDate)}</span>
-                <button
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => updateTask(t.id, { dueDate: today })}
-                  aria-label={`Move "${t.title}" to today`}
-                >
-                  Today
-                </button>
-              </li>
-            ))}
-            {overdue.length > 5 && <li className="muted small">+{overdue.length - 5} more</li>}
-          </ul>
+          {showOverdue && (
+            <ul className="rows overdue-rows">
+              {overdue.slice(0, 8).map((t) => (
+                <li key={t.id}>
+                  <span className="row-title">{t.title}</span>
+                  <span className="row-end">{fmtDateShort(t.dueDate)}</span>
+                  <span className="row-buttons">
+                    <button
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => updateTask(t.id, { dueDate: today })}
+                      aria-label={`Move "${t.title}" to today`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      className="icon-btn icon-btn-sm danger-hover"
+                      onClick={() => deleteTask(t.id)}
+                      aria-label={`Delete "${t.title}"`}
+                      title="Delete"
+                    >
+                      <Trash2 />
+                    </button>
+                  </span>
+                </li>
+              ))}
+              {overdue.length > 8 && <li className="muted small">+{overdue.length - 8} more</li>}
+            </ul>
+          )}
         </section>
       )}
 
       {doneTasks.length > 0 && (
         <section className="block">
-          <button className="text-btn" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}>
-            {showDone ? "Hide done" : `Show done (${doneTasks.length})`}
-            <ChevronDown className={showDone ? "flip" : ""} aria-hidden="true" />
-          </button>
+          <div className="block-head">
+            <button className="text-btn" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}>
+              {showDone ? "Hide done" : `Show done (${doneTasks.length})`}
+              <ChevronDown className={showDone ? "flip" : ""} aria-hidden="true" />
+            </button>
+            {showDone && (
+              <button className="btn btn-sm btn-ghost danger-text" onClick={clearDone}>
+                Clear done
+              </button>
+            )}
+          </div>
           {showDone && (
             <div className="rows task-list">
               {doneTasks.map((t) => (
@@ -142,7 +238,46 @@ export default function TodayPage() {
           )}
         </section>
       )}
+
+      {(planOpen || autoPlan) && <PlanDay onClose={closePlan} />}
     </div>
+  );
+}
+
+/** "At a glance": four small numbers that open the Dashboard. */
+function AtAGlance({ done, total }: { done: number; total: number }) {
+  const { data, today } = useStore();
+  const minutes = minutesOn(data, today);
+  const streak = useStreak();
+  const level = playerInfo(data.user.xp).level;
+  return (
+    <nav className="glance" aria-label="At a glance">
+      <Link href="/dashboard" className="glance-item">
+        <span className="glance-label">Focus today</span>
+        <strong>
+          {minutes}
+          <small> min</small>
+        </strong>
+      </Link>
+      <Link href="/dashboard" className="glance-item">
+        <span className="glance-label">Done</span>
+        <strong>
+          {done}
+          <small>/{total}</small>
+        </strong>
+      </Link>
+      <Link href="/dashboard" className="glance-item">
+        <span className="glance-label">Streak</span>
+        <strong className="glance-streak">
+          {streak.count}
+          <WeekDots />
+        </strong>
+      </Link>
+      <Link href="/dashboard" className="glance-item">
+        <span className="glance-label">Level</span>
+        <strong>{level}</strong>
+      </Link>
+    </nav>
   );
 }
 
@@ -206,7 +341,7 @@ function QuickAdd() {
         )}
         <button
           type="button"
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm add-more"
           onClick={() => setMore((m) => !m)}
           aria-expanded={more}
           aria-controls="quick-options"
@@ -245,7 +380,7 @@ function QuickAdd() {
             <Zap aria-hidden="true" /> Main task
           </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => openTaskEditor(null)}>
-            All details…
+            <ListChecks aria-hidden="true" /> All details…
           </button>
         </div>
       )}

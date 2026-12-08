@@ -19,7 +19,7 @@ const TimerContext = createContext<TimerValue>({ secondsLeft: 0, progress: 0 });
 export const useTimer = () => useContext(TimerContext);
 
 export function FocusTimerProvider({ children }: { children: ReactNode }) {
-  const { data, serverOffset, applyFocus, handleEvents, setPicker } = useStore();
+  const { data, serverOffset, applyFocus, handleEvents, setPicker, setSessionDone, setTwoMin, refresh } = useStore();
   const toast = useToast();
   const focus = data.focus;
   const now = useNow(250, focus.running);
@@ -67,19 +67,24 @@ export function FocusTimerProvider({ children }: { children: ReactNode }) {
     // Only ring when the phase really ran out, not when it was ended by hand (here or on the phone).
     const reachedEnd = before.endsAt !== null && before.endsAt <= Date.now() + serverOffset + 1000;
     const ring = () => (data.user.settings.alarmEnabled ? playAlarm() : playChime());
+    if (before.mode === "work") setTwoMin(null);
     if (before.mode === "work" && breakReady(focus)) {
       if (reachedEnd) {
         ring();
         notify("Focus session complete", "Your break is unlocked. Pick a reward.");
-        toast("Focus session complete. Pick your reward.", "success");
+        // The "Session done" moment leads on to the reward picker.
+        const task = before.attachedTaskId ? data.tasks.find((t) => t.id === before.attachedTaskId) : null;
+        setSessionDone({ minutes: Math.round(before.totalSeconds / 60), taskTitle: task?.title ?? null });
+        refresh(); // pick up the logged session for today's totals and the streak
+      } else {
+        setPicker("break");
       }
-      setPicker("break");
     } else if (before.mode !== "work" && focus.mode === "work" && reachedEnd) {
       ring();
       notify("Break over", "Pick a task and start your next focus session.");
       toast("Break over. Ready to focus.", "info");
     }
-  }, [focus, data.user.settings.alarmEnabled, serverOffset, toast, setPicker]);
+  }, [focus, data.user.settings.alarmEnabled, data.tasks, serverOffset, toast, setPicker, setSessionDone, setTwoMin, refresh]);
 
   // Show the countdown in the browser tab while running.
   useEffect(() => {

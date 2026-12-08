@@ -14,12 +14,16 @@ import { api, ApiClientError } from "./api";
 import { useNow } from "./clock";
 import { useToast } from "./toast";
 import { useDialogs } from "./dialogs";
+import { playPop } from "./sound";
+import { celebrate } from "./celebrate";
+import { PREF, readPref, writePref } from "./prefs";
 import { fmtDateShort, GOAL_COLORS, toDateStr } from "@/lib/shared/logic";
 import type {
   BootstrapDTO,
   FocusDTO,
   GoalDTO,
   GoogleStatusDTO,
+  RewardItem,
   TaskDTO,
   UserDTO,
   UserSettings,
@@ -68,12 +72,16 @@ interface Store {
 
   createTask: (input: NewTaskInput) => Promise<TaskDTO | null>;
   updateTask: (id: string, patch: TaskPatch) => Promise<TaskDTO | null>;
-  toggleComplete: (id: string) => void;
+  /** quiet = the caller already played the "pop". */
+  toggleComplete: (id: string, opts?: { quiet?: boolean }) => void;
   /** Put a task on a day, or back into its goal's queue with null. */
   scheduleTask: (id: string, date: string | null) => Promise<boolean>;
   toggleFrog: (id: string) => void;
   clearFrog: () => void;
-  deleteTask: (id: string, skipConfirm?: boolean) => Promise<boolean>;
+  /** Removes at once with an "Undo" toast; the server delete is sent after 5 s. */
+  deleteTask: (id: string) => Promise<boolean>;
+  /** Same for several tasks at once (one bulk request). The caller confirms first. */
+  deleteTasks: (ids: string[], label: string) => void;
   addSubtask: (taskId: string, title: string) => Promise<TaskDTO | null>;
   updateSubtask: (taskId: string, subId: string, patch: { title?: string; completed?: boolean }) => Promise<void>;
   deleteSubtask: (taskId: string, subId: string) => Promise<void>;
@@ -104,11 +112,24 @@ interface Store {
   closeTaskEditor: () => void;
   overlayOpen: boolean;
   setOverlayOpen: (open: boolean) => void;
-  musicPlaying: boolean;
-  setMusicPlaying: (playing: boolean) => void;
+  /** The "Session done" moment after a focus session ran out. */
+  sessionDone: SessionDone | null;
+  setSessionDone: (s: SessionDone | null) => void;
+  /** "Just 2 minutes": armed until the session starts, then active until answered. */
+  twoMin: "armed" | "active" | null;
+  setTwoMin: (v: "armed" | "active" | null) => void;
+  /** Saves the whole personal rewards list. */
+  saveRewardItems: (items: RewardItem[]) => Promise<boolean>;
+  /** Spends sessions on a reward; false (with a toast) when it can't be afforded. */
+  redeemReward: (id: string) => Promise<boolean>;
   /** Level just reached, shown as a celebration until dismissed. */
   levelUp: number | null;
   dismissLevelUp: () => void;
+}
+
+export interface SessionDone {
+  minutes: number;
+  taskTitle: string | null;
 }
 
 /** "task" = pick a task and start; "switch" = change the task of a session in progress; "break" = pick a reward. */
@@ -146,7 +167,8 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   });
   const [editingTaskId, setEditingTaskId] = useState<string | null | undefined>(undefined);
   const [overlayOpen, setOverlayOpen] = useState(false);
-  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [sessionDone, setSessionDone] = useState<SessionDone | null>(null);
+  const [twoMin, setTwoMin] = useState<"armed" | "active" | null>(null);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   const [picker, setPicker] = useState<FocusPicker>(null);
   const refreshing = useRef(false);
@@ -155,6 +177,9 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   // the latest change, or while one is in flight, must not overwrite it.
   const mutationSeq = useRef(0);
   const pendingMutations = useRef(0);
+  // Tasks deleted locally whose server delete waits for the Undo window to pass.
+  const hiddenIds = useRef(new Set<string>());
+  const deleteBatches = useRef(new Map<number, () => void>());
 
   const track = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
     mutationSeq.current++;
@@ -205,7 +230,10 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
         setServerOffset(fresh.serverTime - Date.now());
         setOnline(true);
         const stale = !force && (mutationSeq.current !== startedAt || pendingMutations.current > 0);
-        if (!stale) setData(fresh);
+        if (!stale) {
+          const hidden = hiddenIds.current;
+          setData(hidden.size ? { ...fresh, tasks: fresh.tasks.filter((t) => !hidden.has(t.id)) } : fresh);
+        }
         handleEvents(fresh.events);
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 0) setOnline(false);
@@ -286,14 +314,28 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
   );
 
   const toggleComplete = useCallback(
-    (id: string) => {
+    (id: string, opts: { quiet?: boolean } = {}) => {
       const t = data.tasks.find((x) => x.id === id);
       if (!t) return;
       const completed = !t.completed;
       patchLocalTask(id, { completed, isPriority: completed ? false : t.isPriority });
       updateTask(id, { completed });
+      if (!completed) return;
+      if (!opts.quiet) playPop();
+      // Last open task planned for today: a small "Day cleared" moment, once per day.
+      if (t.dueDate === today) {
+        const todays = data.tasks.filter((x) => x.dueDate === today);
+        const othersOpen = todays.some((x) => x.id !== id && !x.completed);
+        if (!othersOpen && readPref<string>(PREF.dayCleared, "") !== today) {
+          writePref(PREF.dayCleared, today);
+          setTimeout(
+            () => celebrate({ title: "Day cleared", sub: `All ${todays.length} task${todays.length === 1 ? "" : "s"} for today are done.` }),
+            350,
+          );
+        }
+      }
     },
-    [data.tasks, patchLocalTask, updateTask],
+    [data.tasks, patchLocalTask, updateTask, today],
   );
 
   const scheduleTask = useCallback(
@@ -333,32 +375,94 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     flagged.forEach((t) => updateTask(t.id, { isPriority: false }));
   }, [data.tasks, updateTask]);
 
-  const deleteTask = useCallback(
-    async (id: string, skipConfirm = false) => {
-      if (!skipConfirm && !(await confirm({ title: "Delete this task?", confirmLabel: "Delete", danger: true }))) {
-        return false;
-      }
-      const index = data.tasks.findIndex((t) => t.id === id);
-      const removed = data.tasks[index];
-      setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }));
-      try {
-        await track(() => api(`/api/tasks/${id}`, { method: "DELETE" }));
-        return true;
-      } catch (err) {
-        // Put back just this task; everything else may have changed meanwhile.
-        if (removed) {
-          setData((d) => {
-            if (d.tasks.some((t) => t.id === id)) return d;
-            const tasks = [...d.tasks];
-            tasks.splice(Math.min(index, tasks.length), 0, removed);
-            return { ...d, tasks };
-          });
+  /** Hides the tasks now; the server delete runs after the 5 s Undo window. */
+  const removeTasks = useCallback(
+    (ids: string[], label: string) => {
+      const idSet = new Set(ids);
+      const removed = data.tasks.map((t, index) => ({ t, index })).filter(({ t }) => idSet.has(t.id));
+      if (!removed.length) return false;
+      ids.forEach((id) => hiddenIds.current.add(id));
+      setData((d) => ({ ...d, tasks: d.tasks.filter((t) => !idSet.has(t.id)) }));
+      const key = Date.now() + Math.random();
+      const unhide = () => ids.forEach((id) => hiddenIds.current.delete(id));
+      const restore = () =>
+        setData((d) => {
+          const tasks = [...d.tasks];
+          for (const { t, index } of removed) {
+            if (!tasks.some((x) => x.id === t.id)) tasks.splice(Math.min(index, tasks.length), 0, t);
+          }
+          return { ...d, tasks };
+        });
+      const send = (keepalive = false) =>
+        ids.length === 1
+          ? keepalive
+            ? fetch(`/api/tasks/${ids[0]}`, { method: "DELETE", keepalive: true, credentials: "same-origin" })
+            : api(`/api/tasks/${ids[0]}`, { method: "DELETE" })
+          : keepalive
+            ? fetch("/api/tasks/bulk-delete", {
+                method: "POST",
+                keepalive: true,
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids }),
+              })
+            : api("/api/tasks/bulk-delete", { method: "POST", body: { ids } });
+      const commit = async () => {
+        clearTimeout(timer);
+        deleteBatches.current.delete(key);
+        try {
+          await track(() => send());
+        } catch (err) {
+          restore();
+          fail(err);
+        } finally {
+          unhide();
         }
-        fail(err);
-        return false;
-      }
+      };
+      const timer = setTimeout(commit, 5000);
+      // Leaving the page inside the Undo window still deletes.
+      deleteBatches.current.set(key, () => {
+        clearTimeout(timer);
+        send(true);
+      });
+      toast(label, "info", {
+        action: {
+          label: "Undo",
+          run: () => {
+            clearTimeout(timer);
+            deleteBatches.current.delete(key);
+            unhide();
+            restore();
+          },
+        },
+      });
+      return true;
     },
-    [confirm, data.tasks, fail, track],
+    [data.tasks, fail, toast, track],
+  );
+
+  useEffect(() => {
+    const flush = () => {
+      deleteBatches.current.forEach((run) => run());
+      deleteBatches.current.clear();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
+
+  const deleteTask = useCallback(
+    async (id: string) => {
+      const t = data.tasks.find((x) => x.id === id);
+      return removeTasks([id], t ? `Deleted "${t.title.length > 32 ? t.title.slice(0, 31) + "…" : t.title}"` : "Task deleted");
+    },
+    [data.tasks, removeTasks],
+  );
+
+  const deleteTasks = useCallback(
+    (ids: string[], label: string) => {
+      removeTasks(ids.slice(0, 200), label);
+    },
+    [removeTasks],
   );
 
   const addSubtask = useCallback(
@@ -614,6 +718,38 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
     [fail, track],
   );
 
+  const saveRewardItems = useCallback(
+    async (items: RewardItem[]) => {
+      try {
+        const res = await track(() =>
+          api<{ user: UserDTO; focus: FocusDTO }>("/api/settings", { method: "PATCH", body: { rewardItems: items } }),
+        );
+        setData((d) => ({ ...d, user: res.user, focus: res.focus }));
+        return true;
+      } catch (err) {
+        fail(err);
+        return false;
+      }
+    },
+    [fail, track],
+  );
+
+  const redeemReward = useCallback(
+    async (id: string) => {
+      try {
+        const res = await track(() =>
+          api<{ user: UserDTO; balance: number }>("/api/rewards/redeem", { method: "POST", body: { id } }),
+        );
+        setData((d) => ({ ...d, user: res.user }));
+        return true;
+      } catch (err) {
+        fail(err);
+        return false;
+      }
+    },
+    [fail, track],
+  );
+
   const setUser = useCallback((user: UserDTO) => setData((d) => ({ ...d, user })), []);
   const setGoogle = useCallback((google: GoogleStatusDTO) => setData((d) => ({ ...d, google })), []);
 
@@ -633,6 +769,7 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       toggleFrog,
       clearFrog,
       deleteTask,
+      deleteTasks,
       addSubtask,
       updateSubtask,
       deleteSubtask,
@@ -656,16 +793,20 @@ export function StoreProvider({ initial, children }: { initial: BootstrapDTO; ch
       closeTaskEditor: () => setEditingTaskId(undefined),
       overlayOpen,
       setOverlayOpen,
-      musicPlaying,
-      setMusicPlaying,
+      sessionDone,
+      setSessionDone,
+      twoMin,
+      setTwoMin,
+      saveRewardItems,
+      redeemReward,
       levelUp,
       dismissLevelUp: () => setLevelUp(null),
     }),
     [
       data, today, online, serverOffset, ui, setUi, refresh, createTask, updateTask, toggleComplete, scheduleTask, toggleFrog,
-      clearFrog, deleteTask, addSubtask, updateSubtask, deleteSubtask, createGoal, editGoal, deleteGoal,
+      clearFrog, deleteTask, deleteTasks, addSubtask, updateSubtask, deleteSubtask, createGoal, editGoal, deleteGoal,
       focusAction, setFocusMode, startFocus, startBreak, picker, attachTask, applyFocus, handleEvents, updateSettings, setUser, setGoogle, editingTaskId, overlayOpen,
-      musicPlaying, levelUp,
+      sessionDone, twoMin, saveRewardItems, redeemReward, levelUp,
     ],
   );
 

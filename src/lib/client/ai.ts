@@ -52,3 +52,18 @@ export async function suggestSteps(title: string, notes: string, existing: strin
   const r = await api<{ steps: string[] }>("/api/ai/breakdown", { method: "POST", body: { title, notes, existing } });
   return r.steps;
 }
+
+export interface DayPlan {
+  picks: { taskId: string; why: string }[];
+  newTasks: { title: string; why: string }[];
+}
+
+export async function planDay(note: string) {
+  return api<DayPlan>("/api/ai/plan-day", { method: "POST", body: { note: note.trim() || undefined } });
+}
+
+/** One coach sentence for today or the past week. */
+export async function coachLine(period: "day" | "week") {
+  const r = await api<{ line: string }>(`/api/ai/coach?period=${period}`);
+  return (r.line ?? "").trim();
+}

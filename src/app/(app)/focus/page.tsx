@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Maximize2, Music, Play, RotateCcw, Settings2, SkipForward, Square } from "lucide-react";
+import { AudioLines, Check, Maximize2, RotateCcw, Settings2, ShieldCheck, SkipForward } from "lucide-react";
 import FocusGuardSummary from "@/components/FocusGuardSummary";
-import YoutubeFrame from "@/components/YoutubeFrame";
-import { useAttachedTask, usePrimaryFocus } from "@/components/FocusPickers";
+import { FocusSoundsLibrary, QuickSounds } from "@/components/FocusSounds";
+import { TwoMinPrompt, useAttachedTask, usePrimaryFocus, useStartTwoMinutes } from "@/components/FocusPickers";
 import { useStore, type FocusMode } from "@/lib/client/store";
 import { breakReady, isMidPhase } from "@/lib/client/breaks";
 import { useDialogs } from "@/lib/client/dialogs";
@@ -22,8 +22,8 @@ const BREAK_MODES: { mode: FocusMode; label: string }[] = [
 ];
 
 export default function FocusPage() {
-  const { data, today, focusAction, setFocusMode, setPicker, toggleComplete, updateSettings, overlayOpen, setOverlayOpen, musicPlaying, setMusicPlaying } =
-    useStore();
+  const { data, today, focusAction, setFocusMode, setPicker, toggleComplete, updateSettings, setOverlayOpen } = useStore();
+  const startTwoMinutes = useStartTwoMinutes();
   const { confirm } = useDialogs();
   const primary = usePrimaryFocus();
   const { secondsLeft, progress } = useTimer();
@@ -50,7 +50,7 @@ export default function FocusPage() {
   const interval = settings.pomoLongInterval;
   const doneInCycle = focus.sessionCount % interval;
 
-  const saveMusic = async (silent = false) => {
+  const saveMusic = async () => {
     const clean = url.trim();
     if (clean && !youtubeId(clean)) {
       toast("Paste a valid YouTube link", "error");
@@ -59,12 +59,8 @@ export default function FocusPage() {
     if (clean !== settings.youtubeUrl) {
       if (!(await updateSettings({ youtubeUrl: clean }))) return false;
     }
-    if (!silent) toast("Music saved", "success");
+    toast(clean ? "Saved. Find it under Radio as \"My music\"" : "Link removed", "success");
     return true;
-  };
-
-  const playMusic = async () => {
-    if ((await saveMusic(true)) && youtubeId(url)) setMusicPlaying(true);
   };
 
   const reset = async () => {
@@ -76,7 +72,6 @@ export default function FocusPage() {
     });
     if (!ok) return;
     await focusAction("reset");
-    setMusicPlaying(false);
   };
 
   // Short/long can only be swapped before the break starts (not while it runs or is paused part-way).
@@ -84,7 +79,7 @@ export default function FocusPage() {
   const PrimaryIcon = primary.icon;
 
   return (
-    <div className={`page focus-page ${isWork ? "" : "break"} ${focus.running ? "running" : ""}`}>
+    <div className={`page focus-page ${isWork ? "work-mode" : "break"} ${focus.running ? "running" : ""}`}>
       {!isWork && (
         <div className="segmented segmented-sm" role="tablist" aria-label="Break length">
           {BREAK_MODES.map(({ mode, label }) => (
@@ -160,9 +155,20 @@ export default function FocusPage() {
         )}
       </div>
 
-      <button className="btn btn-primary btn-lg focus-primary" onClick={primary.run}>
-        <PrimaryIcon aria-hidden="true" /> {primary.label}
-      </button>
+      <div className="focus-cta">
+        <button className="btn btn-primary btn-lg focus-primary" onClick={primary.run}>
+          <PrimaryIcon aria-hidden="true" /> {primary.label}
+        </button>
+        {isWork && !focus.running && !isMidPhase(focus) && (
+          <button className="text-btn focus-two" onClick={startTwoMinutes}>
+            Just 2 minutes
+          </button>
+        )}
+      </div>
+
+      <TwoMinPrompt />
+
+      {isWork && focus.running && <QuickSounds />}
 
       <div className="text-actions">
         {isWork && (focus.running || isMidPhase(focus)) && (
@@ -184,56 +190,36 @@ export default function FocusPage() {
         {sessionsToday} session{sessionsToday === 1 ? "" : "s"} · {minutesToday} min today
       </p>
 
-      {musicPlaying && settings.youtubeUrl && (
-        <div className="focus-music">
-          <div className="video-wrap">
-            {/* The overlay plays its own copy; pause this one while it is open. */}
-            <YoutubeFrame url={settings.youtubeUrl} autoplay={!overlayOpen} />
-          </div>
-          <button className="text-btn" onClick={() => setMusicPlaying(false)}>
-            <Square aria-hidden="true" /> Stop music
-          </button>
-        </div>
-      )}
-
       <details className="disclosure focus-more">
         <summary>More</summary>
 
         <div className="sub-block">
           <h3 className="sub-title">
-            <Music aria-hidden="true" /> Focus music
+            <AudioLines aria-hidden="true" /> Focus sounds
           </h3>
-          <div className="input-row">
-            <input
-              type="url"
-              placeholder="Paste a YouTube link"
-              aria-label="YouTube link"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && saveMusic()}
-            />
-            <button className="btn btn-sm btn-secondary" onClick={() => saveMusic()}>
-              Save
-            </button>
-            {musicPlaying ? (
-              <button className="btn btn-sm btn-secondary" onClick={() => setMusicPlaying(false)}>
-                <Square aria-hidden="true" /> Stop
+          <FocusSoundsLibrary />
+          <div className="field">
+            <label htmlFor="my-music">My music</label>
+            <div className="input-row">
+              <input
+                id="my-music"
+                type="url"
+                placeholder="Paste a YouTube link"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && saveMusic()}
+              />
+              <button className="btn btn-sm btn-secondary" onClick={() => saveMusic()} disabled={url.trim() === settings.youtubeUrl}>
+                Save
               </button>
-            ) : (
-              <button className="btn btn-sm btn-secondary" onClick={playMusic}>
-                <Play aria-hidden="true" /> Play
-              </button>
-            )}
-          </div>
-          {!musicPlaying && settings.youtubeUrl && (
-            <div className="video-wrap">
-              <YoutubeFrame url={settings.youtubeUrl} autoplay={false} />
             </div>
-          )}
+          </div>
         </div>
 
         <div className="sub-block">
-          <h3 className="sub-title">Focus Guard</h3>
+          <h3 className="sub-title">
+            <ShieldCheck aria-hidden="true" /> Focus Guard
+          </h3>
           <FocusGuardSummary />
         </div>
 

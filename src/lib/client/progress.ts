@@ -3,7 +3,7 @@
 // the mobile app keep sharing one XP total.
 
 import { getLevelInfo, shiftDate, streakCount } from "@/lib/shared/logic";
-import type { BootstrapDTO } from "@/lib/shared/types";
+import { normalizeRewards, type BootstrapDTO } from "@/lib/shared/types";
 
 export const RANKS = [
   { level: 1, title: "Novice", color: "#94A3B8" },
@@ -145,4 +145,23 @@ export function achievements(data: BootstrapDTO): Achievement[] {
 
 export function currentStreak(data: BootstrapDTO, today: string) {
   return streakCount(data.streakDays, today);
+}
+
+/** Focus minutes logged on one day. */
+export function minutesOn(data: BootstrapDTO, date: string) {
+  return focusMinutes(data, new Set([date]));
+}
+
+/** Every finished focus session, all time (counted like the server does for rewards). */
+export function totalSessions(data: BootstrapDTO) {
+  return data.pomoLogs.reduce((s, l) => s + (l.sessions || 0), 0);
+}
+
+export function rewardsOf(data: BootstrapDTO) {
+  return normalizeRewards(data.user.settings.rewards);
+}
+
+/** Sessions you can still spend on rewards. */
+export function rewardBalance(data: BootstrapDTO) {
+  return Math.max(0, totalSessions(data) - rewardsOf(data).spent);
 }

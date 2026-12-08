@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Check, Ellipsis, ListChecks, Pencil, Play, Plus, Timer, Trash2, X, Zap } from "lucide-react";
+import { CalendarX, Check, Ellipsis, ListChecks, Pencil, Play, Plus, Timer, Trash2, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
+import { playPop } from "@/lib/client/sound";
+import { prefersReducedMotion } from "@/lib/client/prefs";
 import { useEscape } from "@/lib/client/escape";
 import { fmtDateShort } from "@/lib/shared/logic";
 import type { TaskDTO } from "@/lib/shared/types";
@@ -28,13 +30,29 @@ export default function TaskCard({
   task: t,
   showDate = false,
   menuExtra = [],
+  next = false,
 }: {
   task: TaskDTO;
   showDate?: boolean;
   menuExtra?: TaskMenuItem[];
+  /** The task to do now: it gets the one visible "Start" action. */
+  next?: boolean;
 }) {
-  const { data, today, toggleComplete, toggleFrog, deleteTask, openTaskEditor, addSubtask, updateSubtask, deleteSubtask } =
+  const { data, today, toggleComplete, toggleFrog, deleteTask, scheduleTask, openTaskEditor, addSubtask, updateSubtask, deleteSubtask } =
     useStore();
+  // A short "win" animation plays before a finished task leaves the list.
+  const [completing, setCompleting] = useState(false);
+  const onCheck = () => {
+    if (t.completed || prefersReducedMotion()) return toggleComplete(t.id);
+    if (completing) return;
+    playPop();
+    setCompleting(true);
+    setTimeout(() => {
+      setCompleting(false);
+      toggleComplete(t.id, { quiet: true });
+    }, 480);
+  };
+  const shownDone = t.completed || completing;
   const focusOnTask = useFocusOnTask();
   const [newSub, setNewSub] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -69,16 +87,16 @@ export default function TaskCard({
 
   return (
     <div
-      className={`task ${t.completed ? "done" : ""} ${main ? "priority" : ""} ${focused ? "focused" : ""}`}
+      className={`task ${shownDone ? "done" : ""} ${completing ? "completing" : ""} ${main ? "priority" : ""} ${focused ? "focused" : ""} ${next && !shownDone ? "next" : ""}`}
       data-task-id={t.id}
       onClick={onRowClick}
     >
       <button
-        className={`check ${t.completed ? "on" : ""}`}
+        className={`check ${shownDone ? "on" : ""}`}
         role="checkbox"
-        aria-checked={t.completed}
-        aria-label={t.completed ? "Mark as not done" : "Mark as done"}
-        onClick={() => toggleComplete(t.id)}
+        aria-checked={shownDone}
+        aria-label={shownDone ? "Mark as not done" : "Mark as done"}
+        onClick={onCheck}
       >
         <Check />
       </button>
@@ -155,6 +173,12 @@ export default function TaskCard({
         </span>
       )}
 
+      {next && !shownDone && !focused && (
+        <button className="btn btn-sm btn-primary next-start" onClick={() => focusOnTask(t.id)} title="Start a focus session on this task">
+          <Play aria-hidden="true" /> Start
+        </button>
+      )}
+
       <div className="task-actions">
         {!t.completed && (
           <button
@@ -196,6 +220,11 @@ export default function TaskCard({
               {!t.completed && (
                 <button role="menuitem" onClick={menuAction(() => setExpanded(true))}>
                   <ListChecks /> Add subtask
+                </button>
+              )}
+              {t.dueDate !== null && (
+                <button role="menuitem" onClick={menuAction(() => scheduleTask(t.id, null))}>
+                  <CalendarX /> Remove date
                 </button>
               )}
               {menuExtra.map((m) => (

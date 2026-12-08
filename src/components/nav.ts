@@ -1,4 +1,4 @@
-import { ChartColumn, Goal, Sun, Timer } from "lucide-react";
+import { Goal, LayoutDashboard, Sun, Timer } from "lucide-react";
 
 /**
  * Main navigation: the same four tabs, in the same order, as the app.
@@ -8,5 +8,5 @@ export const NAV = [
   { href: "/", label: "Today", icon: Sun },
   { href: "/focus", label: "Focus", icon: Timer },
   { href: "/goals", label: "Goals", icon: Goal },
-  { href: "/progress", label: "Progress", icon: ChartColumn },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
 ] as const;

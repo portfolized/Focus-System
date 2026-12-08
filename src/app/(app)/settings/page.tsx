@@ -11,6 +11,8 @@ import { useMounted } from "@/lib/client/clock";
 import { markLegacyImported, readLegacyData } from "@/lib/client/legacy";
 import { useDialogs } from "@/lib/client/dialogs";
 import { useStore } from "@/lib/client/store";
+import { useAmbient } from "@/lib/client/ambient";
+import { PREF, usePref } from "@/lib/client/prefs";
 import { useToast } from "@/lib/client/toast";
 import type { BreakIdea, UserDTO } from "@/lib/shared/types";
 
@@ -251,6 +253,8 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <SoundsCard />
+
         <div className="settings-card">
           <h4>Reminders &amp; alarms</h4>
           <div className="toggle-row">
@@ -479,6 +483,31 @@ function BreakRewardsCard() {
           Add reward
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Device-only sound preferences (kept in this browser). */
+function SoundsCard() {
+  const [sfx, setSfx] = usePref<boolean>(PREF.sfx, true);
+  const amb = useAmbient();
+  return (
+    <div className="settings-card">
+      <h4>Sounds</h4>
+      <label className="toggle-row">
+        <span>Sound effects (finishing tasks, rewards)</span>
+        <input type="checkbox" className="switch" checked={sfx} onChange={(e) => setSfx(e.target.checked)} />
+      </label>
+      <label className="toggle-row">
+        <span>Pause sounds with timer</span>
+        <input
+          type="checkbox"
+          className="switch"
+          checked={amb.pauseWithTimer}
+          onChange={(e) => amb.setPauseWithTimer(e.target.checked)}
+        />
+      </label>
+      <p>Pick focus sounds on the Focus page under More, or in the focus room.</p>
     </div>
   );
 }

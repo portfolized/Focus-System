@@ -6,6 +6,7 @@ import { ToastProvider } from "@/lib/client/toast";
 import { DialogProvider } from "@/lib/client/dialogs";
 import { StoreProvider, useStore } from "@/lib/client/store";
 import { FocusTimerProvider } from "@/lib/client/timer";
+import { AmbientProvider } from "@/lib/client/ambient";
 import type { BootstrapDTO } from "@/lib/shared/types";
 import Sidebar, { MobileNav } from "./Sidebar";
 import Header from "./Header";
@@ -13,6 +14,8 @@ import TaskEditor from "./TaskEditor";
 import FocusOverlay from "./FocusOverlay";
 import FocusPickers from "./FocusPickers";
 import LevelUp from "./LevelUp";
+import SessionDone from "./SessionDone";
+import Celebrations from "./Celebrations";
 
 export default function AppShell({ initial, children }: { initial: BootstrapDTO; children: ReactNode }) {
   return (
@@ -20,7 +23,9 @@ export default function AppShell({ initial, children }: { initial: BootstrapDTO;
       <DialogProvider>
         <StoreProvider initial={initial}>
           <FocusTimerProvider>
-            <Shell initialEvents={initial.events}>{children}</Shell>
+            <AmbientProvider>
+              <Shell initialEvents={initial.events}>{children}</Shell>
+            </AmbientProvider>
           </FocusTimerProvider>
         </StoreProvider>
       </DialogProvider>
@@ -30,7 +35,9 @@ export default function AppShell({ initial, children }: { initial: BootstrapDTO;
 
 function Shell({ children, initialEvents }: { children: ReactNode; initialEvents: BootstrapDTO["events"] }) {
   const pathname = usePathname();
-  const { handleEvents, editingTaskId, openTaskEditor } = useStore();
+  const { data, handleEvents, editingTaskId, openTaskEditor } = useStore();
+  // A running focus session on the Focus page: dim the chrome so only the timer matters.
+  const quiet = pathname === "/focus" && data.focus.running && data.focus.mode === "work";
 
   // XP earned by a focus session that finished while no device was open.
   useEffect(() => {
@@ -58,7 +65,7 @@ function Shell({ children, initialEvents }: { children: ReactNode; initialEvents
 
   return (
     <>
-      <div className="app">
+      <div className={`app ${quiet ? "quiet" : ""}`}>
         <Sidebar />
         <main className="main">
           <Header />
@@ -71,7 +78,9 @@ function Shell({ children, initialEvents }: { children: ReactNode; initialEvents
       <TaskEditor />
       <FocusOverlay />
       <FocusPickers />
+      <SessionDone />
       <LevelUp />
+      <Celebrations />
     </>
   );
 }

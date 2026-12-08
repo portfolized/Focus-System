@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Stats now live on Progress (same as the app). The browser keeps any #anchor. */
+/** Stats now live on the Dashboard (same as the app). The browser keeps any #anchor. */
 export default function AnalyticsPage() {
-  redirect("/progress");
+  redirect("/dashboard");
 }
