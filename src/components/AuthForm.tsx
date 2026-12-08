@@ -49,7 +49,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       });
       const next = new URLSearchParams(window.location.search).get("next");
       // Full navigation so the server renders the app with the new session cookie.
-      hardNavigate(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      hardNavigate(safeNext(next));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setBusy(false);
@@ -247,4 +247,18 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Where to go after signing in: only a path on this site. The browser's URL parser treats "\" as "/" and
+ * drops tabs/newlines, so "/\evil.com" or "/%09/evil.com" would leave the site; compare origins after parsing.
+ */
+function safeNext(next: string | null): string {
+  if (!next || !next.startsWith("/")) return "/";
+  try {
+    const u = new URL(next, window.location.origin);
+    return u.origin === window.location.origin ? u.pathname + u.search + u.hash : "/";
+  } catch {
+    return "/";
+  }
 }
