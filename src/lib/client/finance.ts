@@ -8,6 +8,11 @@ import type {
   BudgetDTO,
   FinanceAccountDTO,
   FinanceSummaryDTO,
+  InvestmentType,
+  MoneyPlanDTO,
+  PortfolioDTO,
+  SavingsIcon,
+  SavingsStatus,
   TransactionDTO,
   TxKind,
 } from "@/lib/shared/types";
@@ -199,4 +204,96 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   savings: "Savings",
   investment: "Investment",
   loan: "Loan",
+};
+
+// ---------------------------------------------------------------- savings goals
+
+export interface GoalInput {
+  name: string;
+  icon: SavingsIcon;
+  target: number | null;
+  targetDate: string | null;
+  monthlyPlan: number;
+}
+
+export function createSavingsGoal(input: GoalInput & { initial: number }) {
+  return write(() => api<{ id: string; plan: MoneyPlanDTO }>("/api/finance/savings", { method: "POST", body: input }));
+}
+
+export function updateSavingsGoal(id: string, patch: Partial<GoalInput & { archived: boolean; sortOrder: number }>) {
+  return write(() => api<{ plan: MoneyPlanDTO }>(`/api/finance/savings/${id}`, { method: "PATCH", body: patch }));
+}
+
+export function deleteSavingsGoal(id: string) {
+  return write(() => api(`/api/finance/savings/${id}`, { method: "DELETE" }));
+}
+
+/** Positive = put money in, negative = take it out. */
+export function moveSavings(goalId: string, amount: number, note = "") {
+  return write(() => api<{ plan: MoneyPlanDTO }>(`/api/finance/savings/${goalId}/move`, { method: "POST", body: { amount, note } }));
+}
+
+/** Divide money over several goals in one go. */
+export function distributeSavings(moves: { goalId: string; amount: number }[]) {
+  return write(() => api<{ plan: MoneyPlanDTO }>("/api/finance/savings/distribute", { method: "POST", body: { moves } }));
+}
+
+export function undoSavingsMove(id: string) {
+  return write(() => api(`/api/finance/savings/moves/${id}`, { method: "DELETE" }));
+}
+
+// ---------------------------------------------------------------- investments
+
+export interface InvestmentInput {
+  name: string;
+  type: InvestmentType;
+  symbol: string;
+  quantity: number | null;
+  invested: number;
+  value: number;
+  note: string;
+}
+
+export function createInvestment(input: InvestmentInput) {
+  return write(() => api<{ id: string; portfolio: PortfolioDTO }>("/api/finance/investments", { method: "POST", body: input }));
+}
+
+export function updateInvestment(id: string, patch: Partial<InvestmentInput & { sold: boolean }>) {
+  return write(() => api<{ portfolio: PortfolioDTO }>(`/api/finance/investments/${id}`, { method: "PATCH", body: patch }));
+}
+
+export function deleteInvestment(id: string) {
+  return write(() => api(`/api/finance/investments/${id}`, { method: "DELETE" }));
+}
+
+export const INVESTMENT_TYPE_LABELS: Record<InvestmentType, string> = {
+  stocks: "Stocks",
+  funds: "Mutual funds",
+  crypto: "Crypto",
+  gold: "Gold",
+  deposit: "Fixed deposit",
+  property: "Property",
+  retirement: "Retirement",
+  bonds: "Bonds",
+  other: "Other",
+};
+
+export const SAVINGS_ICON_LABELS: Record<SavingsIcon, string> = {
+  piggy: "Savings",
+  shield: "Emergency",
+  home: "Home",
+  car: "Car",
+  plane: "Travel",
+  laptop: "Gadget",
+  school: "Education",
+  gift: "Gift",
+  heart: "Family",
+  star: "Dream",
+};
+
+export const SAVINGS_STATUS_LABELS: Record<SavingsStatus, string> = {
+  done: "Reached",
+  on_track: "On track",
+  behind: "Behind",
+  none: "",
 };

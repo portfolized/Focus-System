@@ -27,19 +27,34 @@ import { usePref } from "@/lib/client/prefs";
 import { ACCOUNT_TYPE_LABELS, monthLabel, shiftMonth, useFinance } from "@/lib/client/finance";
 import { formatDelta, formatMoney, formatMoneyCompact, formatPct } from "@/lib/client/money";
 import { fmtDateShort } from "@/lib/shared/logic";
-import type { AccountType, BudgetDTO, FinanceAccountDTO, FinanceSummaryDTO, TransactionDTO } from "@/lib/shared/types";
+import type { AccountType, BudgetDTO, FinanceAccountDTO, FinanceSummaryDTO, InvestmentDTO, TransactionDTO } from "@/lib/shared/types";
 import TxSheet from "@/components/finance/TxSheet";
 import AccountSheet from "@/components/finance/AccountSheet";
 import BudgetSheet from "@/components/finance/BudgetSheet";
 import Transactions from "@/components/finance/Transactions";
 import { budgetState, CategoryBars, DailyChart, TrendChart } from "@/components/finance/Charts";
 import { CURRENCY_CHOSEN, CurrencyChoice } from "@/components/finance/CurrencyPicker";
+import SavingsTab, { type SavingsSheet } from "@/components/finance/SavingsTab";
+import InvestmentsTab from "@/components/finance/InvestmentsTab";
+import GoalSheet from "@/components/finance/GoalSheet";
+import MoveSheet from "@/components/finance/MoveSheet";
+import DistributeSheet from "@/components/finance/DistributeSheet";
+import InvestmentSheet from "@/components/finance/InvestmentSheet";
 
 type Sheet =
   | { kind: "tx"; tx: TransactionDTO | null }
   | { kind: "account"; account: FinanceAccountDTO | null }
   | { kind: "budget"; budget: BudgetDTO | null }
+  | { kind: "investment"; investment: InvestmentDTO | null }
+  | SavingsSheet
   | null;
+
+type Tab = "overview" | "savings" | "investments";
+const TABS: { id: Tab; label: string; icon: typeof Wallet }[] = [
+  { id: "overview", label: "Overview", icon: Wallet },
+  { id: "savings", label: "Savings", icon: PiggyBank },
+  { id: "investments", label: "Investments", icon: TrendingUp },
+];
 
 const ACCOUNT_ICONS: Record<AccountType, typeof Wallet> = {
   cash: Banknote,
@@ -50,7 +65,10 @@ const ACCOUNT_ICONS: Record<AccountType, typeof Wallet> = {
   loan: HandCoins,
 };
 
-/** Finance: net worth, this month in numbers, where the money went, accounts, budgets, transactions. */
+/**
+ * Finance. Overview: net worth, this month in numbers, where the money went, accounts, budgets,
+ * transactions. Savings: goals and what is free to spend. Investments: holdings and their gain.
+ */
 export default function FinancePage() {
   const { data, today } = useStore();
   const thisMonth = today.slice(0, 7);
@@ -60,6 +78,7 @@ export default function FinancePage() {
   const s = fin.data;
   const currency = s?.currency || data.user.settings.currency || "USD";
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [tab, setTab] = useState<Tab>("overview");
   const mounted = useMounted();
   const close = () => setSheet(null);
 
@@ -68,6 +87,8 @@ export default function FinancePage() {
     !s.accounts.length &&
     !s.budgets.length &&
     !s.transactions.length &&
+    !s.plan.goals.length &&
+    !s.portfolio.holdings.length &&
     s.trend.every((t) => !t.income && !t.expense);
 
   return (
@@ -75,6 +96,7 @@ export default function FinancePage() {
       <div className="fin-top">
         <h1>Finance</h1>
         <div className="fin-top-actions">
+          {tab === "overview" && (
           <div className="month-switch">
             <button type="button" className="icon-btn" onClick={() => setPicked(shiftMonth(month, -1))} aria-label="Previous month">
               <ChevronLeft />
@@ -92,10 +114,29 @@ export default function FinancePage() {
               <ChevronRight />
             </button>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => setSheet({ kind: "tx", tx: null })}>
-            <Plus aria-hidden="true" /> Add
-          </button>
+          )}
+          {tab === "overview" ? (
+            <button type="button" className="btn btn-primary" onClick={() => setSheet({ kind: "tx", tx: null })}>
+              <Plus aria-hidden="true" /> Add
+            </button>
+          ) : tab === "savings" ? (
+            <button type="button" className="btn btn-primary" onClick={() => setSheet({ kind: "goal", goal: null })}>
+              <Plus aria-hidden="true" /> New goal
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => setSheet({ kind: "investment", investment: null })}>
+              <Plus aria-hidden="true" /> Add investment
+            </button>
+          )}
         </div>
+      </div>
+
+      <div className="segmented fin-tabs" role="tablist" aria-label="Finance sections">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
+            <t.icon aria-hidden="true" /> {t.label}
+          </button>
+        ))}
       </div>
 
       {!s && fin.error ? (
@@ -108,6 +149,10 @@ export default function FinancePage() {
         </div>
       ) : !s ? (
         <FinanceSkeleton />
+      ) : tab === "savings" ? (
+        <SavingsTab plan={s.plan} currency={currency} onSheet={setSheet} onAddAccount={() => setSheet({ kind: "account", account: null })} />
+      ) : tab === "investments" ? (
+        <InvestmentsTab portfolio={s.portfolio} currency={currency} onEdit={(investment) => setSheet({ kind: "investment", investment })} />
       ) : empty ? (
         <EmptyState
           currency={currency}
@@ -123,12 +168,17 @@ export default function FinancePage() {
           currency={currency}
           onPickMonth={setPicked}
           onSheet={setSheet}
+          onTab={setTab}
         />
       )}
 
       {sheet?.kind === "tx" && <TxSheet tx={sheet.tx} accounts={s?.accounts ?? []} currency={currency} onClose={close} />}
       {sheet?.kind === "account" && <AccountSheet account={sheet.account} currency={currency} onClose={close} />}
       {sheet?.kind === "budget" && <BudgetSheet budget={sheet.budget} budgets={s?.budgets ?? []} currency={currency} onClose={close} />}
+      {sheet?.kind === "goal" && <GoalSheet goal={sheet.goal} currency={currency} today={today} onClose={close} />}
+      {sheet?.kind === "move" && s && <MoveSheet goal={sheet.goal} out={sheet.out} spendable={s.plan.spendable} currency={currency} onClose={close} />}
+      {sheet?.kind === "distribute" && s && <DistributeSheet plan={s.plan} currency={currency} onClose={close} />}
+      {sheet?.kind === "investment" && <InvestmentSheet investment={sheet.investment} currency={currency} onClose={close} />}
     </div>
   );
 }
@@ -141,6 +191,7 @@ function FinanceBody({
   currency,
   onPickMonth,
   onSheet,
+  onTab,
 }: {
   s: FinanceSummaryDTO;
   month: string;
@@ -149,8 +200,11 @@ function FinanceBody({
   currency: string;
   onPickMonth: (m: string) => void;
   onSheet: (sheet: Sheet) => void;
+  onTab: (tab: Tab) => void;
 }) {
   const t = s.totals;
+  const plan = s.plan;
+  const openGoals = plan.goals.filter((g) => !g.archived).length;
   const money = (c: number) => formatMoney(c, currency);
   const compact = (c: number) => formatMoneyCompact(c, currency);
   const [showArchived, setShowArchived] = useState(false);
@@ -219,8 +273,31 @@ function FinanceBody({
           <span>
             Owed <b>{money(t.liabilities)}</b>
           </span>
+          {s.portfolio.value > 0 && (
+            <span>
+              Invested <b>{money(s.portfolio.value)}</b>
+            </span>
+          )}
         </span>
       </section>
+
+      {(plan.hasMoneyAccounts || openGoals > 0) && (
+        <button type="button" className={`free-card ${plan.spendable < 0 ? "short" : ""}`} onClick={() => onTab("savings")}>
+          <span className="acc-icon" aria-hidden="true">
+            <PiggyBank />
+          </span>
+          <span className="row-title">
+            Free to spend
+            <span className="row-meta">
+              {openGoals
+                ? `${money(plan.setAside)} set aside in ${openGoals} ${openGoals === 1 ? "goal" : "goals"}`
+                : "Set money aside for your goals"}
+            </span>
+          </span>
+          <strong>{money(plan.spendable)}</strong>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      )}
 
       <section className="fin-tiles" aria-label={`${monthName} in numbers`}>
         {tiles.map((x) => (
