@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import TaskCard from "@/components/TaskCard";
 import SuggestTasks from "@/components/SuggestTasks";
+import PlanGoal from "@/components/PlanGoal";
+import { AI_ADD_HINT, AiAddButtons } from "@/components/SpeakYourDay";
+import { useAiEnabled } from "@/lib/client/ai";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { doneOn, goalTasks } from "@/lib/client/goals";
@@ -36,6 +39,7 @@ export default function GoalDetailPage() {
   // null = queue, "today" = whatever today is when adding (rolls over at midnight), or a picked day.
   const [addTo, setAddTo] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const aiEnabled = useAiEnabled();
 
   const goal = goalId ? data.goals.find((g) => g.id === goalId) : null;
   if (goalId && !goal) {
@@ -128,7 +132,9 @@ export default function GoalDetailPage() {
                 Add
               </button>
             )}
+            <AiAddButtons text={title} goalId={goalId} onUsed={() => setTitle("")} />
           </div>
+          {aiEnabled && title.trim() && <p className="ai-hint">{AI_ADD_HINT}</p>}
           <div className="quick-options" role="group" aria-label="Add to">
             <button
               type="button"
@@ -155,7 +161,9 @@ export default function GoalDetailPage() {
             />
           </div>
         </div>
-        {goalId && <SuggestTasks goalId={goalId} dueDate={null} />}
+        {goal && (
+          <SuggestTasks goalId={goal.id} dueDate={null} extra={<PlanGoal goalId={goal.id} goalTitle={goal.title} />} />
+        )}
       </section>
 
       <section className="block" aria-labelledby="scheduled-title">

@@ -4,7 +4,9 @@ import { Suspense, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Coffee, Download, Gift, LogOut, Moon, Smartphone, Sofa, Sun, Trash2, Upload } from "lucide-react";
 import FocusGuardCard from "@/components/FocusGuardCard";
+import { CurrencySelect, useSetCurrency } from "@/components/finance/CurrencyPicker";
 import GoogleCalendarCard from "@/components/GoogleCalendarCard";
+import AiMemoryCard from "@/components/AiMemoryCard";
 import { useTheme } from "@/lib/client/theme";
 import { api, hardNavigate } from "@/lib/client/api";
 import { useMounted } from "@/lib/client/clock";
@@ -253,6 +255,8 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <CurrencyCard />
+
         <SoundsCard />
 
         <div className="settings-card">
@@ -300,6 +304,8 @@ export default function SettingsPage() {
 
         <FocusGuardCard />
       </section>
+
+      <AiMemoryCard />
 
       <section className="settings-group" aria-labelledby="set-data">
         <h2 className="section-title" id="set-data">
@@ -508,6 +514,34 @@ function SoundsCard() {
         />
       </label>
       <p>Pick focus sounds on the Focus page under More, or in the focus room.</p>
+    </div>
+  );
+}
+
+/** The currency Finance uses (shared with the app). Amounts are not converted when it changes. */
+function CurrencyCard() {
+  const { data } = useStore();
+  const setCurrency = useSetCurrency();
+  const [busy, setBusy] = useState(false);
+  const current = data.user.settings.currency || "USD";
+  return (
+    <div className="settings-card" id="currency">
+      <h4>Currency</h4>
+      <div className="field">
+        <label htmlFor="currency-select">Currency for Finance</label>
+        <CurrencySelect
+          id="currency-select"
+          value={current}
+          disabled={busy}
+          onChange={async (code) => {
+            if (code === current) return;
+            setBusy(true);
+            await setCurrency(code);
+            setBusy(false);
+          }}
+        />
+        <small>Changing it doesn&apos;t convert amounts you already logged.</small>
+      </div>
     </div>
   );
 }

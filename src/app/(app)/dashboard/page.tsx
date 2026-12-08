@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   Check,
   CircleCheck,
   Crown,
@@ -9,20 +11,26 @@ import {
   ListChecks,
   Lock,
   Share2,
+  Smartphone,
   Snowflake,
   Star,
   Target,
   Timer,
   Trophy,
+  Wallet,
   Zap,
 } from "lucide-react";
 import FocusHub from "@/components/FocusHub";
 import Rewards from "@/components/Rewards";
 import CoachLine from "@/components/CoachLine";
+import Insights from "@/components/Insights";
+import { DeltaPill, useCountUp } from "@/components/Viz";
 import { useStreak, WeekDots } from "@/components/Streak";
 import { tasksForDate, useStore, type AnalyticsPeriod } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { isoWeekKey } from "@/lib/client/prefs";
+import { useFinance } from "@/lib/client/finance";
+import { formatMoneyCompact, formatPct } from "@/lib/client/money";
 import {
   achievements,
   dailyQuests,
@@ -35,7 +43,7 @@ import {
   type Achievement,
 } from "@/lib/client/progress";
 import { fmtDate, fmtDateShort, shiftDate, toDateStr, XP_REWARDS } from "@/lib/shared/logic";
-import type { TaskDTO } from "@/lib/shared/types";
+import type { FinanceSummaryDTO, TaskDTO } from "@/lib/shared/types";
 
 const ICONS: Record<Achievement["icon"], typeof Check> = {
   check: CircleCheck,
@@ -72,15 +80,10 @@ function doneDay(t: TaskDTO) {
   return t.completedAt ? toDateStr(new Date(t.completedAt)) : t.dueDate;
 }
 
-/** Dashboard: the week, key numbers, focus history, rewards, quests, achievements, phone stats, more stats. */
+/** Dashboard: this week, money this month, focus history, rewards, quests, achievements, phone stats, more stats. */
 export default function DashboardPage() {
   const { data, today } = useStore();
-  const player = playerInfo(data.user.xp);
   const streak = useStreak();
-  const todays = tasksForDate(data.tasks, today);
-  const doneToday = todays.filter((t) => t.completed).length;
-  const minutesToday = minutesOn(data, today);
-  const sessionsToday = sessionsOn(data, today);
   const quests = dailyQuests(data, today);
   const questsDone = quests.filter((q) => q.done).length;
   const list = achievements(data);
@@ -93,49 +96,14 @@ export default function DashboardPage() {
 
       <WeekRecap />
 
-      <section className="tiles" aria-label="Key numbers">
-        <div className="tile">
-          <span className="tile-label">Focus today</span>
-          <strong>
-            {minutesToday}
-            <small> min</small>
-          </strong>
-          <span className="tile-sub">
-            {sessionsToday} session{sessionsToday === 1 ? "" : "s"}
-          </span>
-        </div>
-        <div className="tile">
-          <span className="tile-label">Done today</span>
-          <strong>
-            {doneToday}
-            <small>/{todays.length}</small>
-          </strong>
-          <span className="tile-sub">{todays.length ? `${Math.round((doneToday / todays.length) * 100)}% of today` : "Nothing planned"}</span>
-        </div>
-        <div className="tile">
-          <span className="tile-label">Streak</span>
-          <strong>
-            {streak.count}
-            <small> {streak.count === 1 ? "day" : "days"}</small>
-          </strong>
-          <WeekDots className="tile-sub" />
-        </div>
-        <div className="tile">
-          <span className="tile-label">Level</span>
-          <strong>{player.level}</strong>
-          <span className="tile-sub tile-level">
-            <span>{player.rank.title}</span>
-            <span className="bar bar-xs" aria-label={`${player.pct}% to level ${player.level + 1}`}>
-              <i style={{ width: `${player.pct}%` }} />
-            </span>
-          </span>
-        </div>
-      </section>
+      <MoneyRow />
+
+      <Insights />
 
       <section className="block" id="history" aria-labelledby="history-title">
         <div className="block-head">
           <h2 className="section-title" id="history-title">
-            Focus history
+            <Timer aria-hidden="true" /> Focus history
           </h2>
           <span className="legend" aria-hidden="true">
             Less <i className="l0" />
@@ -151,7 +119,7 @@ export default function DashboardPage() {
 
       <section className="block" id="rewards" aria-labelledby="rewards-title">
         <h2 className="section-title" id="rewards-title">
-          Rewards
+          <Star aria-hidden="true" /> Rewards
         </h2>
         <Rewards />
       </section>
@@ -159,7 +127,7 @@ export default function DashboardPage() {
       <section className="block" id="quests" aria-labelledby="quests-title">
         <div className="block-head">
           <h2 className="section-title" id="quests-title">
-            Daily quests
+            <ListChecks aria-hidden="true" /> Daily quests
           </h2>
           <span className="muted small">
             {questsDone} of {quests.length}
@@ -183,7 +151,7 @@ export default function DashboardPage() {
       <section className="block" id="achievements" aria-labelledby="ach-title">
         <div className="block-head">
           <h2 className="section-title" id="ach-title">
-            Achievements
+            <Trophy aria-hidden="true" /> Achievements
           </h2>
           <span className="muted small">
             {unlocked} of {list.length}
@@ -209,7 +177,7 @@ export default function DashboardPage() {
 
       <section className="block" id="hub" aria-labelledby="hub-title">
         <h2 className="section-title" id="hub-title">
-          Screen time &amp; reels
+          <Smartphone aria-hidden="true" /> Screen time &amp; reels
         </h2>
         <FocusHub days={week} periodLabel="Last 7 days" />
       </section>
@@ -222,15 +190,20 @@ export default function DashboardPage() {
   );
 }
 
-/** "Your week": the last 7 days in one card, an AI line, and Share. */
+/** "This week": the last 7 days at a glance (today's numbers underneath), an AI line, and Share. */
 function WeekRecap() {
   const { data, today } = useStore();
   const toast = useToast();
   const streak = useStreak();
+  const player = playerInfo(data.user.xp);
   const days = periodDays(today, "week");
   const daySet = new Set(days);
   const minutes = focusMinutes(data, daySet);
   const tasksDone = data.tasks.filter((t) => t.completed && daySet.has(doneDay(t) ?? "")).length;
+  const todays = tasksForDate(data.tasks, today);
+  const doneToday = todays.filter((t) => t.completed).length;
+  const minutesToday = minutesOn(data, today);
+  const sessionsToday = sessionsOn(data, today);
   const best = days
     .map((d) => ({ d, m: minutesOn(data, d) }))
     .filter((x) => x.m > 0)
@@ -260,12 +233,13 @@ function WeekRecap() {
   };
 
   return (
-    <section className="recap" aria-labelledby="recap-title">
+    <section className="hero recap" aria-labelledby="recap-title">
       <div className="recap-head">
         <div>
-          <h2 id="recap-title">Your week</h2>
+          <h2 id="recap-title">This week</h2>
           <span className="muted small">
             {fmtDateShort(days[0])} – {fmtDateShort(today)}
+            {best ? ` · best day ${bestLabel?.slice(0, 3)}, ${fmtMinutes(best.m)}` : ""}
           </span>
         </div>
         <button type="button" className="btn btn-sm btn-secondary" onClick={share}>
@@ -279,14 +253,14 @@ function WeekRecap() {
             {hours}
             <small> h</small>
           </dd>
+          <dd className="recap-sub">
+            {minutesToday} min today · {sessionsToday} session{sessionsToday === 1 ? "" : "s"}
+          </dd>
         </div>
         <div>
           <dt>Tasks done</dt>
           <dd>{tasksDone}</dd>
-        </div>
-        <div>
-          <dt>Best day</dt>
-          <dd className="recap-text">{best ? `${bestLabel?.slice(0, 3)} · ${fmtMinutes(best.m)}` : "—"}</dd>
+          <dd className="recap-sub">{todays.length ? `${doneToday} of ${todays.length} today` : "nothing planned today"}</dd>
         </div>
         <div>
           <dt>Streak</dt>
@@ -294,9 +268,85 @@ function WeekRecap() {
             {streak.count}
             <small> {streak.count === 1 ? "day" : "days"}</small>
           </dd>
+          <dd className="recap-sub">
+            <WeekDots />
+          </dd>
+        </div>
+        <div>
+          <dt>Level</dt>
+          <dd>{player.level}</dd>
+          <dd className="recap-sub recap-level">
+            <span>{player.rank.title}</span>
+            <span className="bar bar-xs" role="progressbar" aria-label={`${player.pct}% to level ${player.level + 1}`} aria-valuenow={player.pct} aria-valuemin={0} aria-valuemax={100}>
+              <i style={{ width: `${player.pct}%` }} />
+            </span>
+          </dd>
         </div>
       </dl>
       <CoachLine period="week" cacheKey={isoWeekKey(today)} className="recap-line" />
+    </section>
+  );
+}
+
+/** "Money this month": four numbers from Finance, or one quiet line before anything is tracked. */
+function MoneyRow() {
+  const { data, today } = useStore();
+  const { data: s } = useFinance(today.slice(0, 7));
+  if (!s) return null;
+  const currency = s.currency || data.user.settings.currency || "USD";
+  const money = (c: number) => formatMoneyCompact(c, currency);
+  const tracked = s.accounts.length > 0 || s.totals.txCount > 0 || s.trend.some((t) => t.income || t.expense);
+  if (!tracked) {
+    return (
+      <p className="money-quiet">
+        <Link href="/finance" className="text-link">
+          Track your money in Finance <ArrowRight aria-hidden="true" />
+        </Link>
+      </p>
+    );
+  }
+  const t = s.totals;
+  return <MoneyTiles t={t} money={money} />;
+}
+
+function MoneyTiles({ t, money }: { t: FinanceSummaryDTO["totals"]; money: (c: number) => string }) {
+  const spent = useCountUp(t.expense);
+  const saved = useCountUp(t.net);
+  const netWorth = useCountUp(t.netWorth);
+  return (
+    <section className="block money-row" aria-labelledby="money-title">
+      <div className="block-head">
+        <h2 className="section-title" id="money-title">
+          <Wallet aria-hidden="true" /> Money this month
+        </h2>
+        <Link href="/finance" className="text-link small-link">
+          Open Finance <ArrowRight aria-hidden="true" />
+        </Link>
+      </div>
+      <div className="tiles">
+        <div className="tile">
+          <span className="tile-label">
+            Spent <DeltaPill current={t.expense} prev={t.prevExpense} upIsGood={false} title="vs last month" />
+          </span>
+          <strong>{money(spent)}</strong>
+          <span className="tile-sub">last month {money(t.prevExpense)}</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Saved</span>
+          <strong>{money(saved)}</strong>
+          <span className="tile-sub">of {money(t.income)} in</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Savings rate</span>
+          <strong>{t.savingsRate == null ? "—" : formatPct(t.savingsRate)}</strong>
+          <span className="tile-sub">{t.savingsRate == null ? "no income yet" : "of income kept"}</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Net worth</span>
+          <strong>{money(netWorth)}</strong>
+          <span className="tile-sub">owed {money(t.liabilities)}</span>
+        </div>
+      </div>
     </section>
   );
 }

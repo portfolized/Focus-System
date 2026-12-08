@@ -8,9 +8,18 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 const listeners = new Set<() => void>();
 const cache = new Map<string, { raw: string | null; value: unknown }>();
+/**
+ * Values whose localStorage write failed (storage full, e.g. by the original app's data, or
+ * blocked). They live in memory for this page load so the UI still updates.
+ */
+const unsaved = new Map<string, unknown>();
 
 export function readPref<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
+  if (unsaved.has(key)) {
+    const v = unsaved.get(key);
+    return v === undefined || v === null ? fallback : (v as T);
+  }
   try {
     const raw = localStorage.getItem(key);
     const hit = cache.get(key);
@@ -27,7 +36,12 @@ export function writePref<T>(key: string, value: T) {
   try {
     if (value === undefined || value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    unsaved.delete(key);
+  } catch {
+    // Keep it in memory: before this, a failed write left the old value on screen (the coach
+    // line stayed a shimmer forever and was fetched again on every visit).
+    unsaved.set(key, value);
+  }
   listeners.forEach((l) => l());
 }
 

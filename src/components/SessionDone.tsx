@@ -1,6 +1,8 @@
 "use client";
 
-import { Check, Gift } from "lucide-react";
+import { Check, Gift, Sparkles } from "lucide-react";
+import { useAiEnabled } from "@/lib/client/ai";
+import { sendChat } from "@/lib/client/chat";
 import { useStore } from "@/lib/client/store";
 import { useEscape } from "@/lib/client/escape";
 import { focusMinutes, sessionsOn } from "@/lib/client/progress";
@@ -10,6 +12,7 @@ import { streakInfo } from "@/lib/shared/logic";
 export default function SessionDone() {
   const { data, today, sessionDone, setSessionDone, setPicker } = useStore();
   const close = () => setSessionDone(null);
+  const aiEnabled = useAiEnabled();
   useEscape(close, sessionDone !== null);
   if (!sessionDone) return null;
 
@@ -52,6 +55,18 @@ export default function SessionDone() {
         <button className="btn btn-primary btn-lg btn-block" onClick={pickReward} autoFocus>
           <Gift aria-hidden="true" /> Pick reward
         </button>
+        {aiEnabled && (
+          <button
+            type="button"
+            className="text-btn session-done-ai"
+            onClick={() => {
+              close();
+              sendChat("Suggest a break for me");
+            }}
+          >
+            <Sparkles aria-hidden="true" /> Ask AI for a break idea
+          </button>
+        )}
       </div>
     </div>
   );

@@ -16,6 +16,7 @@ import FocusPickers from "./FocusPickers";
 import LevelUp from "./LevelUp";
 import SessionDone from "./SessionDone";
 import Celebrations from "./Celebrations";
+import AskAi from "./AskAi";
 
 export default function AppShell({ initial, children }: { initial: BootstrapDTO; children: ReactNode }) {
   return (
@@ -81,6 +82,7 @@ function Shell({ children, initialEvents }: { children: ReactNode; initialEvents
       <SessionDone />
       <LevelUp />
       <Celebrations />
+      <AskAi />
     </>
   );
 }

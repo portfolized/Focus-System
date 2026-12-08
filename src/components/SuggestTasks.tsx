@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Plus, Sparkles, X } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
@@ -10,7 +10,16 @@ import { suggestTasks, useAiEnabled, type TaskSuggestion } from "@/lib/client/ai
  * "Suggest tasks" (Claude via the backend). Nothing is saved until the user adds a suggestion.
  * dueDate null = the goal's queue.
  */
-export default function SuggestTasks({ goalId, dueDate }: { goalId: string | null; dueDate: string | null }) {
+export default function SuggestTasks({
+  goalId,
+  dueDate,
+  extra,
+}: {
+  goalId: string | null;
+  dueDate: string | null;
+  /** More AI buttons shown in the same compact row (e.g. "Plan with AI"). */
+  extra?: ReactNode;
+}) {
   const enabled = useAiEnabled();
   const { createTask } = useStore();
   const toast = useToast();
@@ -61,10 +70,18 @@ export default function SuggestTasks({ goalId, dueDate }: { goalId: string | nul
   };
 
   if (!items || items.length === 0) {
-    return (
+    const button = (
       <button type="button" className="btn btn-ghost btn-sm suggest-btn" onClick={load} disabled={loading}>
         <Sparkles /> {loading ? "Thinking..." : "Suggest tasks"}
       </button>
+    );
+    return extra ? (
+      <div className="ai-row">
+        {button}
+        {extra}
+      </div>
+    ) : (
+      button
     );
   }
 
@@ -77,6 +94,7 @@ export default function SuggestTasks({ goalId, dueDate }: { goalId: string | nul
           <Sparkles /> Suggestions
         </span>
         <span className="spacer" />
+        {extra}
         {left > 1 && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={addAll} disabled={busy}>
             Add all

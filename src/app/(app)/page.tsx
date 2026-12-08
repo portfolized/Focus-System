@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronDown, ListChecks, Plus, Trash2, Zap } from "lucide-react";
+import { CalendarDays, ChevronDown, CircleAlert, ListChecks, Plus, Trash2, Zap } from "lucide-react";
 import TaskCard from "@/components/TaskCard";
 import LegacyImportBanner from "@/components/LegacyImportBanner";
 import SuggestTasks from "@/components/SuggestTasks";
 import CoachLine from "@/components/CoachLine";
+import TalkToAi from "@/components/TalkToAi";
+import { AI_ADD_HINT, AiAddButtons, SpeakDayCard } from "@/components/SpeakYourDay";
+import { useAiEnabled } from "@/lib/client/ai";
 import PlanDay, { planCandidates, type DayPicks } from "@/components/PlanDay";
 import { useStreak, WeekDots } from "@/components/Streak";
 import { tasksForDate, todayTasks, useStore } from "@/lib/client/store";
@@ -56,6 +59,10 @@ export default function TodayPage() {
         (timeToMinutes(a.startTime) ?? 9999) - (timeToMinutes(b.startTime) ?? 9999),
     );
   const doneTasks = tasks.filter((t) => t.completed);
+  // The task to do now gets its own card; searching shows a plain list.
+  const nextUp = !q ? openTasks[0] : undefined;
+  const rest = nextUp ? openTasks.slice(1) : openTasks;
+  const aiEnabled = useAiEnabled();
   const overdue = data.tasks.filter(
     (t): t is typeof t & { dueDate: string } => !t.completed && t.dueDate !== null && t.dueDate < today && matches(t.title),
   );
@@ -101,53 +108,65 @@ export default function TodayPage() {
     <div className="page today-page">
       <LegacyImportBanner />
 
-      <section className="today-head">
-        <h1>
-          {hello}
-          {first ? `, ${first}` : ""}
-        </h1>
-        <p className="today-sub">
-          <span>{dateLabel}</span>
-          <span className="today-links">
-            {hasCandidates && (
-              <button type="button" className="text-link" onClick={() => setPlanOpen(true)}>
-                Plan my day
-              </button>
-            )}
-            <Link href="/calendar" className="text-link" onClick={() => setUi({ selectedDate: null })}>
-              <CalendarDays aria-hidden="true" /> Calendar
-            </Link>
-          </span>
-        </p>
-        <CoachLine period="day" cacheKey={today} />
-      </section>
+      <section className="hero today-hero" aria-labelledby="today-hello">
+        <div className="today-head">
+          <p className="hero-eyebrow">{dateLabel}</p>
+          <h1 id="today-hello">
+            {hello}
+            {first ? `, ${first}` : ""}
+          </h1>
+          <CoachLine period="day" cacheKey={today} />
+          <p className="today-sub">
+            <span className="today-links">
+              {hasCandidates && (
+                <button type="button" className="text-link" onClick={() => setPlanOpen(true)}>
+                  Plan my day
+                </button>
+              )}
+              <Link href="/calendar" className="text-link" onClick={() => setUi({ selectedDate: null })}>
+                <CalendarDays aria-hidden="true" /> Calendar
+              </Link>
+            </span>
+          </p>
+        </div>
 
-      <section className="today-progress" aria-label="Today">
-        <div className="today-progress-line">
-          <span>{total === 0 ? "Nothing planned yet" : done === total ? "All done for today" : `${done} of ${total} done`}</span>
-          <span className="muted">{total ? `${rate}%` : ""}</span>
+        <div className="today-progress" aria-label="Today">
+          <AtAGlance done={done} total={total} />
+          <div className="today-progress-line">
+            <span>{total === 0 ? "Nothing planned yet" : done === total ? "All done for today" : `${done} of ${total} done`}</span>
+            <span className="muted">{total ? `${rate}%` : ""}</span>
+          </div>
+          <div
+            className="bar bar-xs"
+            role="progressbar"
+            aria-label="Done today"
+            aria-valuenow={rate}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <i style={{ width: `${rate}%` }} />
+          </div>
         </div>
-        <div
-          className="bar bar-xs"
-          role="progressbar"
-          aria-label="Done today"
-          aria-valuenow={rate}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <i style={{ width: `${rate}%` }} />
-        </div>
-        <AtAGlance done={done} total={total} />
       </section>
 
       <section className="today-list" aria-label="Today's tasks">
+        {nextUp && (
+          <div className="next-up">
+            <span className="next-up-label">Next up</span>
+            <div className="rows task-list">
+              <TaskCard task={nextUp} next />
+            </div>
+          </div>
+        )}
         <div className="rows task-list">
-          {openTasks.map((t, i) => (
-            <TaskCard key={t.id} task={t} next={i === 0 && !q} />
+          {rest.map((t) => (
+            <TaskCard key={t.id} task={t} />
           ))}
           <QuickAdd />
         </div>
-        {openTasks.length === 0 && (
+        {openTasks.length === 0 && !q && total === 0 && aiEnabled ? (
+          <SpeakDayCard />
+        ) : openTasks.length === 0 && (
           <div className="empty-note">
             {q ? (
               <p>No matching tasks.</p>
@@ -164,12 +183,14 @@ export default function TodayPage() {
         <SuggestTasks goalId={null} dueDate={today} />
       </section>
 
+      <TalkToAi />
+
       {overdue.length > 0 && (
         <section className="block" aria-labelledby="overdue-title">
           <div className="block-head">
             <h2 className="section-title" id="overdue-title">
               <button type="button" className="section-toggle" onClick={() => setShowOverdue((v) => !v)} aria-expanded={showOverdue}>
-                Overdue <span className="count">{overdue.length}</span>
+                <CircleAlert aria-hidden="true" /> Overdue <span className="count">{overdue.length}</span>
                 <ChevronDown className={showOverdue ? "flip" : ""} aria-hidden="true" />
               </button>
             </h2>
@@ -244,19 +265,30 @@ export default function TodayPage() {
   );
 }
 
-/** "At a glance": four small numbers that open the Dashboard. */
+/** "At a glance": today's focus as the big number, then done, streak and level (they open the Dashboard). */
 function AtAGlance({ done, total }: { done: number; total: number }) {
   const { data, today } = useStore();
   const minutes = minutesOn(data, today);
   const streak = useStreak();
   const level = playerInfo(data.user.xp).level;
+  const hours = Math.floor(minutes / 60);
   return (
     <nav className="glance" aria-label="At a glance">
-      <Link href="/dashboard" className="glance-item">
+      <Link href="/dashboard" className="glance-item glance-hero">
         <span className="glance-label">Focus today</span>
         <strong>
-          {minutes}
-          <small> min</small>
+          {hours > 0 ? (
+            <>
+              {hours}
+              <small>h</small> {minutes % 60}
+              <small>min</small>
+            </>
+          ) : (
+            <>
+              {minutes}
+              <small>min</small>
+            </>
+          )}
         </strong>
       </Link>
       <Link href="/dashboard" className="glance-item">
@@ -293,6 +325,8 @@ function QuickAdd() {
   const [picked, setPicked] = useState<string | null>(ui.selectedDate && ui.selectedDate > today ? ui.selectedDate : null);
   const [priority, setPriority] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const aiEnabled = useAiEnabled();
   const date = picked && picked >= today ? picked : today;
 
   const quickAdd = async () => {
@@ -331,6 +365,8 @@ function QuickAdd() {
           aria-label="Add a task"
           id="quick-add-input"
           value={title}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && quickAdd()}
         />
@@ -339,6 +375,7 @@ function QuickAdd() {
             Add
           </button>
         )}
+        <AiAddButtons text={title} onUsed={() => setTitle("")} />
         <button
           type="button"
           className="btn btn-ghost btn-sm add-more"
@@ -349,6 +386,7 @@ function QuickAdd() {
           More <ChevronDown className={more ? "flip" : ""} aria-hidden="true" />
         </button>
       </div>
+      {aiEnabled && (focused || title.trim()) && <p className="ai-hint">{AI_ADD_HINT}</p>}
       {more && (
         <div className="quick-options" id="quick-options">
           <select value={goalId} onChange={(e) => setGoalId(e.target.value)} aria-label="Goal">

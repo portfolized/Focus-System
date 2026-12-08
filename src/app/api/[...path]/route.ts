@@ -9,6 +9,9 @@ import type { NextRequest } from "next/server";
  * JSON error instead of a failed fetch in the browser.
  */
 export const dynamic = "force-dynamic";
+// AI calls (chat with tools, "Speak your day", coach) can take well over 10 s; don't let the
+// platform's default function timeout cut them off on the website only.
+export const maxDuration = 60;
 
 const FORWARD_REQUEST_HEADERS = ["accept", "authorization", "content-type", "cookie", "user-agent", "x-timezone"];
 const SKIP_RESPONSE_HEADERS = new Set(["connection", "content-encoding", "content-length", "keep-alive", "transfer-encoding"]);

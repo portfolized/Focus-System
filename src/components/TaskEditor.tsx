@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarX, Plus, Sparkles, Trash2, X, Zap } from "lucide-react";
+import { CalendarClock, CalendarX, ListTree, Plus, Trash2, X, Zap } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { api } from "@/lib/client/api";
 import { useEscape } from "@/lib/client/escape";
 import { suggestSteps, useAiEnabled } from "@/lib/client/ai";
+import { sendChat } from "@/lib/client/chat";
 import { timeToMinutes } from "@/lib/shared/logic";
 import type { Eisenhower, TaskDTO } from "@/lib/shared/types";
 
@@ -194,6 +195,21 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
         />
+        {aiEnabled && (
+          <div className="ai-row editor-ai-row" aria-label="AI help">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={suggest} disabled={suggesting}>
+              <ListTree /> {suggesting ? "Thinking..." : "Break into steps"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={!title.trim()}
+              onClick={() => void sendChat(`Find a good time today for: ${title.trim()}`)}
+            >
+              <CalendarClock /> Find a time
+            </button>
+          </div>
+        )}
         <div className="field">
           <label>Notes</label>
           <textarea rows={2} placeholder="Optional details" value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -278,11 +294,6 @@ function EditorModal({ task: t }: { task: TaskDTO | null }) {
         <div className="field">
           <div className="field-head">
             <label>Subtasks</label>
-            {aiEnabled && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={suggest} disabled={suggesting}>
-                <Sparkles /> {suggesting ? "Thinking..." : "Suggest steps"}
-              </button>
-            )}
           </div>
           <div className="sub-edit">
             {subs.map((s) => (

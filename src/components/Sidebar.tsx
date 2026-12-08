@@ -8,7 +8,7 @@ import { useTimer } from "@/lib/client/timer";
 import { fmtClock, focusModeLabel } from "@/lib/shared/logic";
 import { NAV } from "./nav";
 
-/** Logo, the four tabs, and a small running-timer indicator. */
+/** Logo, the five tabs, and a small running-timer indicator. */
 export default function Sidebar() {
   const pathname = usePathname();
   const { data } = useStore();
