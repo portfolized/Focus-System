@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { AlarmClock, ArrowRight, Check, ChevronDown, CircleCheck, Play, Plus, X, Zap } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, Plus, Zap } from "lucide-react";
 import TaskCard from "@/components/TaskCard";
 import LegacyImportBanner from "@/components/LegacyImportBanner";
 import SuggestTasks from "@/components/SuggestTasks";
-import { useFocusOnTask } from "@/components/FocusPickers";
-import { frogTask, tasksForDate, todayTasks, useStore } from "@/lib/client/store";
+import { tasksForDate, todayTasks, useStore } from "@/lib/client/store";
 import { useToast } from "@/lib/client/toast";
 import { useNow } from "@/lib/client/clock";
-import { fmtDateShort, shiftDate, timeToMinutes } from "@/lib/shared/logic";
+import { fmtDateShort, timeToMinutes } from "@/lib/shared/logic";
 
 function greeting(hour: number) {
   if (hour < 5) return "Burning the midnight oil";
@@ -20,20 +19,16 @@ function greeting(hour: number) {
 }
 
 export default function TodayPage() {
-  const store = useStore();
-  const { data, today, ui, setUi, createGoal, toggleComplete, updateTask } = store;
-  const focusOnTask = useFocusOnTask();
+  const { data, today, ui, setUi, updateTask } = useStore();
   const [showDone, setShowDone] = useState(false);
   // Clock-dependent greeting renders after hydration to avoid SSR mismatches.
   const minute = useNow(60_000);
   const first = data.user.name.split(/\s+/)[0];
   const hello = minute === null ? "Hello" : greeting(new Date(minute).getHours());
 
-  let tasks = todayTasks(data.tasks, today, ui.activeGoalId);
-  if (ui.searchQuery) {
-    const q = ui.searchQuery.toLowerCase();
-    tasks = tasks.filter((t) => t.title.toLowerCase().includes(q));
-  }
+  const q = ui.searchQuery.trim().toLowerCase();
+  const matches = (title: string) => !q || title.toLowerCase().includes(q);
+  const tasks = todayTasks(data.tasks, today, null).filter((t) => matches(t.title));
   // Main task first, then timed tasks in order, then the rest.
   const openTasks = tasks
     .filter((t) => !t.completed)
@@ -43,20 +38,21 @@ export default function TodayPage() {
         (timeToMinutes(a.startTime) ?? 9999) - (timeToMinutes(b.startTime) ?? 9999),
     );
   const doneTasks = tasks.filter((t) => t.completed);
-  const overdue = data.tasks.filter((t): t is typeof t & { dueDate: string } => !t.completed && t.dueDate !== null && t.dueDate < today);
+  const overdue = data.tasks.filter(
+    (t): t is typeof t & { dueDate: string } => !t.completed && t.dueDate !== null && t.dueDate < today && matches(t.title),
+  );
   const allToday = tasksForDate(data.tasks, today);
   const done = allToday.filter((t) => t.completed).length;
   const total = allToday.length;
   const rate = total ? Math.round((done / total) * 100) : 0;
-  const frog = frogTask(data.tasks, today);
-  const dateLabel = new Date(today + "T00:00:00").toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
+  const dateLabel = new Date(today + "T00:00:00").toLocaleDateString("en-GB", {
+    weekday: "short",
     day: "numeric",
+    month: "short",
   });
 
   return (
-    <div className="page">
+    <div className="page today-page">
       <LegacyImportBanner />
 
       <section className="today-head">
@@ -64,10 +60,14 @@ export default function TodayPage() {
           {hello}
           {first ? `, ${first}` : ""}
         </h1>
-        <div className="today-sub">
-          <span>{dateLabel}</span>
-          <span>{total === 0 ? "Nothing planned yet" : `${done} of ${total} done`}</span>
-        </div>
+        <p className="today-sub">
+          <span>
+            {dateLabel} · {total === 0 ? "Nothing planned yet" : `${done} of ${total} done`}
+          </span>
+          <Link href="/calendar" className="text-link" onClick={() => setUi({ selectedDate: null })}>
+            Calendar
+          </Link>
+        </p>
         <div
           className="bar bar-xs"
           role="progressbar"
@@ -80,114 +80,61 @@ export default function TodayPage() {
         </div>
       </section>
 
-      {frog && (
-        <section className="card spotlight">
-          <Zap className="spotlight-icon" />
-          <div className="spotlight-body">
-            <div className="eyebrow">Main task</div>
-            <h2>{frog.title}</h2>
-          </div>
-          <div className="spotlight-actions">
-            <button className="btn btn-primary" onClick={() => focusOnTask(frog.id)}>
-              <Play /> Focus
-            </button>
-            <button className="btn btn-secondary" onClick={() => toggleComplete(frog.id)}>
-              <Check /> Done
-            </button>
-            <button className="icon-btn" onClick={store.clearFrog} title="Unset main task" aria-label="Unset main task">
-              <X />
-            </button>
-          </div>
-        </section>
-      )}
-
-      <QuickAdd />
-      <SuggestTasks goalId={null} dueDate={today} />
-
-      <WeekStrip />
-
-      <section className="goal-bar">
-        <button
-          className={`pill ${ui.activeGoalId === null ? "active" : ""}`}
-          onClick={() => setUi({ activeGoalId: null })}
-        >
-          All tasks
-        </button>
-        {data.goals.map((g) => {
-          const sel = ui.activeGoalId === g.id;
-          return (
-            <button
-              key={g.id}
-              className={`pill pill-goal ${sel ? "active" : ""}`}
-              style={{ "--goal": g.color } as React.CSSProperties}
-              onClick={() => setUi({ activeGoalId: sel ? null : g.id })}
-              aria-pressed={sel}
-            >
-              <i />
-              {g.title}
-            </button>
-          );
-        })}
-        <button className="pill pill-add" onClick={createGoal} aria-label="New goal">
-          <Plus /> Goal
-        </button>
+      <section className="today-list" aria-label="Today's tasks">
+        <div className="rows task-list">
+          {openTasks.map((t) => (
+            <TaskCard key={t.id} task={t} />
+          ))}
+          <QuickAdd />
+        </div>
+        {openTasks.length === 0 && (
+          <p className="muted list-empty">
+            {q ? "No matching tasks." : total ? "Everything is done." : "Your list is clear. Add one clear action."}
+          </p>
+        )}
+        <SuggestTasks goalId={null} dueDate={today} />
       </section>
 
-      {overdue.length > 0 && !ui.searchQuery && (
-        <section className="card overdue">
-          <div className="card-head">
-            <h3>
-              <AlarmClock /> Overdue
-            </h3>
+      {overdue.length > 0 && (
+        <section className="block" aria-labelledby="overdue-title">
+          <div className="block-head">
+            <h2 className="section-title" id="overdue-title">
+              Overdue
+            </h2>
             <button
               className="btn btn-sm btn-ghost"
               onClick={() => overdue.forEach((t) => updateTask(t.id, { dueDate: today }))}
             >
-              Move all to today <ArrowRight />
+              Move to today
             </button>
           </div>
-          <ul className="overdue-list">
+          <ul className="rows overdue-rows">
             {overdue.slice(0, 5).map((t) => (
               <li key={t.id}>
-                <span>{t.title}</span>
-                <em>{fmtDateShort(t.dueDate)}</em>
-                <button className="btn btn-sm btn-secondary" onClick={() => updateTask(t.id, { dueDate: today })}>
+                <span className="row-title">{t.title}</span>
+                <span className="row-end">{fmtDateShort(t.dueDate)}</span>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => updateTask(t.id, { dueDate: today })}
+                  aria-label={`Move "${t.title}" to today`}
+                >
                   Today
                 </button>
               </li>
             ))}
-            {overdue.length > 5 && <li className="muted">+{overdue.length - 5} more</li>}
+            {overdue.length > 5 && <li className="muted small">+{overdue.length - 5} more</li>}
           </ul>
         </section>
       )}
 
-      <section>
-        <div className="section-head">
-          <h3>Up next</h3>
-          <span className="muted">{openTasks.length} open</span>
-        </div>
-        <div className="task-list">
-          {openTasks.length === 0 ? (
-            <div className="empty">
-              <CircleCheck />
-              <h4>{ui.searchQuery ? "No matching tasks" : total ? "Everything is done" : "Your list is clear"}</h4>
-              <p>{ui.searchQuery ? "Try a different search." : "Add one clear action above."}</p>
-            </div>
-          ) : (
-            openTasks.map((t) => <TaskCard key={t.id} task={t} />)
-          )}
-        </div>
-      </section>
-
       {doneTasks.length > 0 && (
-        <section>
-          <button className="section-head section-toggle" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}>
-            <h3>Completed</h3>
-            <span className="muted">{doneTasks.length}</span>
-            <ChevronDown className={showDone ? "flip" : ""} />
+        <section className="block">
+          <button className="text-btn" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}>
+            {showDone ? "Hide done" : `Show done (${doneTasks.length})`}
+            <ChevronDown className={showDone ? "flip" : ""} aria-hidden="true" />
           </button>
           {showDone && (
-            <div className="task-list">
+            <div className="rows task-list">
               {doneTasks.map((t) => (
                 <TaskCard key={t.id} task={t} />
               ))}
@@ -199,12 +146,13 @@ export default function TodayPage() {
   );
 }
 
+/** "+ Add a task": Enter adds it for today. "More" shows goal, day, time and main task. */
 function QuickAdd() {
-  const { data, today, ui, setUi, createTask } = useStore();
+  const { data, today, ui, setUi, createTask, openTaskEditor } = useStore();
   const toast = useToast();
   const [title, setTitle] = useState("");
   const [more, setMore] = useState(false);
-  const [goalId, setGoalId] = useState<string>(ui.activeGoalId ?? "");
+  const [goalId, setGoalId] = useState<string>("");
   const [time, setTime] = useState("");
   // A day the user picked; otherwise always "today" (so it rolls over at midnight).
   const [picked, setPicked] = useState<string | null>(ui.selectedDate && ui.selectedDate > today ? ui.selectedDate : null);
@@ -239,18 +187,23 @@ function QuickAdd() {
   };
 
   return (
-    <section className="card quick-add">
-      <div className="quick-row">
-        <Plus className="quick-plus" />
+    <div className="add-row">
+      <div className="add-line">
+        <Plus className="add-plus" aria-hidden="true" />
         <input
           type="text"
           placeholder="Add a task"
-          aria-label="New task title"
+          aria-label="Add a task"
           id="quick-add-input"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && quickAdd()}
         />
+        {title.trim() && (
+          <button className="btn btn-sm btn-primary" onClick={quickAdd} disabled={adding}>
+            Add
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-ghost btn-sm"
@@ -258,10 +211,7 @@ function QuickAdd() {
           aria-expanded={more}
           aria-controls="quick-options"
         >
-          More <ChevronDown className={more ? "flip" : ""} />
-        </button>
-        <button className="btn btn-primary" onClick={quickAdd} disabled={adding || !title.trim()}>
-          Add
+          More <ChevronDown className={more ? "flip" : ""} aria-hidden="true" />
         </button>
       </div>
       {more && (
@@ -278,7 +228,7 @@ function QuickAdd() {
             type="date"
             value={date}
             min={today}
-            aria-label="Due date"
+            aria-label="Day"
             onChange={(e) => {
               const v = e.target.value || null;
               setPicked(v);
@@ -292,44 +242,13 @@ function QuickAdd() {
             onClick={() => setPriority((p) => !p)}
             aria-pressed={priority}
           >
-            <Zap /> Main task
+            <Zap aria-hidden="true" /> Main task
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => openTaskEditor(null)}>
+            All details…
           </button>
         </div>
       )}
-    </section>
-  );
-}
-
-function WeekStrip() {
-  const { data, today, setUi } = useStore();
-  const router = useRouter();
-  return (
-    <section className="week">
-      {Array.from({ length: 7 }, (_, i) => {
-        const ds = shiftDate(today, i);
-        const d = new Date(ds + "T00:00:00");
-        const list = tasksForDate(data.tasks, ds);
-        const dayDone = list.filter((t) => t.completed).length;
-        const dayRate = list.length ? Math.round((dayDone / list.length) * 100) : 0;
-        return (
-          <button
-            key={ds}
-            className={`week-day ${ds === today ? "today" : ""}`}
-            onClick={() => {
-              setUi({ selectedDate: ds === today ? null : ds, calendarMonth: d.getMonth(), calendarYear: d.getFullYear() });
-              router.push("/calendar");
-            }}
-            title={`${list.length} task${list.length === 1 ? "" : "s"} · open calendar`}
-          >
-            <span>{i === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" })}</span>
-            <strong>{d.getDate()}</strong>
-            <div className="bar bar-xs">
-              <i style={{ width: `${dayRate}%` }} />
-            </div>
-            <em>{list.length ? `${dayDone}/${list.length}` : "—"}</em>
-          </button>
-        );
-      })}
-    </section>
+    </div>
   );
 }

@@ -76,9 +76,9 @@ export function usePrimaryFocus() {
       },
     };
   }
-  if (isWork) return { label: "Start focus", icon: Play, run: () => setPicker("task") };
-  if (breakReady(f)) return { label: "Choose your break", icon: Gift, run: () => setPicker("break") };
-  return { label: "Resume break", icon: Play, run: () => focusAction("start") };
+  if (isWork) return { label: "Start", icon: Play, run: () => setPicker("task") };
+  if (breakReady(f)) return { label: "Pick reward", icon: Gift, run: () => setPicker("break") };
+  return { label: "Resume", icon: Play, run: () => focusAction("start") };
 }
 
 /** Rendered once in the app shell; shows whichever focus pop-up is open. */

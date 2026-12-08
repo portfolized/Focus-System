@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Gift, ListChecks, Maximize2, Music, Play, RotateCcw, Settings2, SkipForward, Square } from "lucide-react";
+import { Check, Maximize2, Music, Play, RotateCcw, Settings2, SkipForward, Square } from "lucide-react";
 import FocusGuardSummary from "@/components/FocusGuardSummary";
 import YoutubeFrame from "@/components/YoutubeFrame";
 import { useAttachedTask, usePrimaryFocus } from "@/components/FocusPickers";
@@ -84,139 +84,125 @@ export default function FocusPage() {
   const PrimaryIcon = primary.icon;
 
   return (
-    <div className="page focus-page">
-      <section className={`card focus-main ${isWork ? "" : "break"} ${focus.running ? "running" : ""}`}>
-        {!isWork && (
-          <div className="segmented" role="tablist" aria-label="Break length">
-            {BREAK_MODES.map(({ mode, label }) => (
-              <button
-                key={mode}
-                role="tab"
-                aria-selected={focus.mode === mode}
-                className={focus.mode === mode ? "active" : ""}
-                disabled={!canSwapBreak && focus.mode !== mode}
-                onClick={() => canSwapBreak && focus.mode !== mode && setFocusMode(mode)}
-              >
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="timer">
-          <svg viewBox="0 0 260 260" aria-hidden="true">
-            <circle className="timer-track" cx="130" cy="130" r={RADIUS} />
-            <circle
-              className="timer-progress"
-              cx="130"
-              cy="130"
-              r={RADIUS}
-              stroke={isWork ? "var(--primary-ink)" : "var(--accent)"}
-              strokeDasharray={CIRCUMFERENCE}
-              strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
-            />
-          </svg>
-          <div className="timer-center">
-            <span className="timer-mode">{focusModeLabel(focus.mode)}</span>
-            <strong id="timer-display">{fmtClock(secondsLeft)}</strong>
-            {!isWork && !unlocked && focus.breakActivity && <span className="timer-sub">{focus.breakActivity}</span>}
-          </div>
-        </div>
-
-        {isWork ? (
-          <div className="focus-on">
-            {attached ? (
-              <div className="focus-on-task">
-                <button
-                  className={`check check-sm ${attached.completed ? "on" : ""}`}
-                  aria-label={attached.completed ? "Mark as not done" : "Mark as done"}
-                  onClick={() => toggleComplete(attached.id)}
-                >
-                  <Check />
-                </button>
-                <div>
-                  <strong className={attached.completed ? "struck" : ""}>{attached.title}</strong>
-                  {attachedGoal && <small>{attachedGoal.title}</small>}
-                </div>
-                <button
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => setPicker(focus.running || isMidPhase(focus) ? "switch" : "task")}
-                >
-                  Change
-                </button>
-              </div>
-            ) : (
-              <div className="focus-on-task">
-                <span className="muted small">No task yet</span>
-                <button className="btn btn-sm btn-ghost" onClick={() => setPicker(isMidPhase(focus) ? "switch" : "task")}>
-                  <ListChecks /> Pick task
-                </button>
-              </div>
-            )}
-          </div>
-        ) : unlocked ? (
-          <div className="focus-on">
-            <div className="focus-on-task">
-              <strong>Session done. Pick a reward for your break.</strong>
-              <button className="btn btn-sm btn-primary" onClick={() => setPicker("break")}>
-                <Gift /> Choose
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="focus-on">
-            <div className="focus-on-task">
-              <strong>{focus.breakActivity ?? "Just resting"}</strong>
-              <button className="btn btn-sm btn-ghost" onClick={() => setPicker("break")}>
-                Change
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="timer-controls">
-          {isWork && (focus.running || isMidPhase(focus)) && (
-            <button className="round-btn" onClick={reset} title="Reset" aria-label="Reset">
-              <RotateCcw />
-            </button>
-          )}
-          <button className="round-btn round-btn-lg" onClick={primary.run} title={primary.label} aria-label={primary.label}>
-            <PrimaryIcon />
-          </button>
-          {!isWork && (
+    <div className={`page focus-page ${isWork ? "" : "break"} ${focus.running ? "running" : ""}`}>
+      {!isWork && (
+        <div className="segmented segmented-sm" role="tablist" aria-label="Break length">
+          {BREAK_MODES.map(({ mode, label }) => (
             <button
-              className="round-btn"
-              onClick={() => focusAction("skip")}
-              title={unlocked ? "Skip break" : "End break"}
-              aria-label={unlocked ? "Skip break" : "End break"}
+              key={mode}
+              role="tab"
+              aria-selected={focus.mode === mode}
+              className={focus.mode === mode ? "active" : ""}
+              disabled={!canSwapBreak && focus.mode !== mode}
+              onClick={() => canSwapBreak && focus.mode !== mode && setFocusMode(mode)}
             >
-              <SkipForward />
+              <span>{label}</span>
             </button>
-          )}
-        </div>
-
-        <div className="cycle-dots" title={`${doneInCycle} of ${interval} sessions until a long break`}>
-          {Array.from({ length: interval }, (_, i) => (
-            <i key={i} className={i < doneInCycle ? "done" : i === doneInCycle && isWork ? "current" : ""} />
           ))}
         </div>
+      )}
 
-        <button className="btn btn-ghost btn-sm" onClick={() => setOverlayOpen(true)}>
-          <Maximize2 /> Fullscreen
+      <div className="timer">
+        <svg viewBox="0 0 260 260" aria-hidden="true">
+          <circle className="timer-track" cx="130" cy="130" r={RADIUS} />
+          <circle
+            className="timer-progress"
+            cx="130"
+            cy="130"
+            r={RADIUS}
+            stroke={isWork ? "var(--primary-ink)" : "var(--accent)"}
+            strokeDasharray={CIRCUMFERENCE}
+            strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
+          />
+        </svg>
+        <div className="timer-center">
+          <span className="timer-mode">{focusModeLabel(focus.mode)}</span>
+          <strong id="timer-display" role="timer" aria-live="off">
+            {fmtClock(secondsLeft)}
+          </strong>
+        </div>
+      </div>
+
+      <div className="focus-task">
+        {isWork ? (
+          attached ? (
+            <>
+              <button
+                className={`check check-sm ${attached.completed ? "on" : ""}`}
+                role="checkbox"
+                aria-checked={attached.completed}
+                aria-label={attached.completed ? "Mark as not done" : "Mark as done"}
+                onClick={() => toggleComplete(attached.id)}
+              >
+                <Check />
+              </button>
+              <button
+                className={`focus-task-title ${attached.completed ? "struck" : ""}`}
+                onClick={() => setPicker(focus.running || isMidPhase(focus) ? "switch" : "task")}
+                title="Change task"
+                aria-label={`${attached.title}. Change task`}
+              >
+                {attached.title}
+                {attachedGoal && <small>{attachedGoal.title}</small>}
+              </button>
+            </>
+          ) : (
+            <button className="focus-task-title muted" onClick={() => setPicker(isMidPhase(focus) ? "switch" : "task")}>
+              Pick a task
+            </button>
+          )
+        ) : unlocked ? (
+          <span className="muted">Session done. Pick a reward for your break.</span>
+        ) : (
+          <button className="focus-task-title" onClick={() => setPicker("break")} title="Change break" aria-label={`${focus.breakActivity ?? "Just resting"}. Change break`}>
+            {focus.breakActivity ?? "Just resting"}
+          </button>
+        )}
+      </div>
+
+      <button className="btn btn-primary btn-lg focus-primary" onClick={primary.run}>
+        <PrimaryIcon aria-hidden="true" /> {primary.label}
+      </button>
+
+      <div className="text-actions">
+        {isWork && (focus.running || isMidPhase(focus)) && (
+          <button className="text-btn" onClick={reset}>
+            <RotateCcw aria-hidden="true" /> Reset
+          </button>
+        )}
+        {!isWork && (
+          <button className="text-btn" onClick={() => focusAction("skip")}>
+            <SkipForward aria-hidden="true" /> {unlocked ? "Skip break" : "End break"}
+          </button>
+        )}
+        <button className="text-btn" onClick={() => setOverlayOpen(true)}>
+          <Maximize2 aria-hidden="true" /> Fullscreen
         </button>
-      </section>
+      </div>
 
-      <div className="focus-side">
-        <p className="focus-today">
-          {sessionsToday} session{sessionsToday === 1 ? "" : "s"} · {minutesToday} min today
-        </p>
+      <p className="focus-today">
+        {sessionsToday} session{sessionsToday === 1 ? "" : "s"} · {minutesToday} min today
+      </p>
 
-        <div className="card card-compact">
-          <div className="card-head">
-            <h3>
-              <Music /> Focus music
-            </h3>
+      {musicPlaying && settings.youtubeUrl && (
+        <div className="focus-music">
+          <div className="video-wrap">
+            {/* The overlay plays its own copy; pause this one while it is open. */}
+            <YoutubeFrame url={settings.youtubeUrl} autoplay={!overlayOpen} />
           </div>
+          <button className="text-btn" onClick={() => setMusicPlaying(false)}>
+            <Square aria-hidden="true" /> Stop music
+          </button>
+        </div>
+      )}
+
+      <details className="disclosure focus-more">
+        <summary>More</summary>
+
+        <div className="sub-block">
+          <h3 className="sub-title">
+            <Music aria-hidden="true" /> Focus music
+          </h3>
           <div className="input-row">
             <input
               type="url"
@@ -229,41 +215,50 @@ export default function FocusPage() {
             <button className="btn btn-sm btn-secondary" onClick={() => saveMusic()}>
               Save
             </button>
-          </div>
-          <div className="btn-row">
             {musicPlaying ? (
               <button className="btn btn-sm btn-secondary" onClick={() => setMusicPlaying(false)}>
-                <Square /> Stop
+                <Square aria-hidden="true" /> Stop
               </button>
             ) : (
               <button className="btn btn-sm btn-secondary" onClick={playMusic}>
-                <Play /> Play
+                <Play aria-hidden="true" /> Play
               </button>
             )}
           </div>
-          {settings.youtubeUrl && (
+          {!musicPlaying && settings.youtubeUrl && (
             <div className="video-wrap">
-              {/* The overlay plays its own copy; pause this one while it is open. */}
-              <YoutubeFrame url={settings.youtubeUrl} autoplay={musicPlaying && !overlayOpen} />
+              <YoutubeFrame url={settings.youtubeUrl} autoplay={false} />
             </div>
           )}
         </div>
 
-        <FocusGuardSummary />
+        <div className="sub-block">
+          <h3 className="sub-title">Focus Guard</h3>
+          <FocusGuardSummary />
+        </div>
 
-        <details className="card card-compact timer-settings">
-          <summary>
-            <Settings2 /> Timer lengths
+        <div className="sub-block">
+          <h3 className="sub-title">
+            <Settings2 aria-hidden="true" /> Timer lengths
+          </h3>
+          <div className="cycle-line">
+            <div className="cycle-dots" aria-hidden="true">
+              {Array.from({ length: interval }, (_, i) => (
+                <i key={i} className={i < doneInCycle ? "done" : i === doneInCycle && isWork ? "current" : ""} />
+              ))}
+            </div>
             <span className="muted small">
-              {settings.pomoWork} / {settings.pomoShortBreak} / {settings.pomoLongBreak} min
+              {doneInCycle} of {interval} sessions until a long break
             </span>
-          </summary>
-          <SettingRow label="Focus (min)" field="pomoWork" max={120} />
-          <SettingRow label="Short break (min)" field="pomoShortBreak" max={60} />
-          <SettingRow label="Long break (min)" field="pomoLongBreak" max={60} />
-          <SettingRow label="Sessions before long break" field="pomoLongInterval" max={10} />
-        </details>
-      </div>
+          </div>
+          <div className="rows">
+            <SettingRow label="Focus (min)" field="pomoWork" max={120} />
+            <SettingRow label="Short break (min)" field="pomoShortBreak" max={60} />
+            <SettingRow label="Long break (min)" field="pomoLongBreak" max={60} />
+            <SettingRow label="Sessions before long break" field="pomoLongInterval" max={10} />
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

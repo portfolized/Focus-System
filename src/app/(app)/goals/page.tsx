@@ -1,78 +1,59 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, CircleDashed, Goal, Inbox, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useStore } from "@/lib/client/store";
 import { goalTasks, type GoalTasks } from "@/lib/client/goals";
 import type { GoalDTO } from "@/lib/shared/types";
 
-/** Every goal with what is done, queued and planned for it. */
+/** Every goal as a row: colour, title, how much is done. */
 export default function GoalsPage() {
   const { data, createGoal } = useStore();
   const standalone = goalTasks(data.tasks, null);
 
   return (
     <div className="page">
-      <section className="page-head">
-        <div>
-          <h1>Goals</h1>
-          <p className="muted">Open a goal to see what is done and what is queued next.</p>
-        </div>
+      <div className="page-head">
+        <h1>Goals</h1>
         <button className="btn btn-primary" onClick={createGoal}>
-          <Plus /> New goal
+          <Plus aria-hidden="true" /> New goal
         </button>
-      </section>
+      </div>
 
-      {data.goals.length === 0 ? (
-        <div className="empty">
-          <Goal />
-          <h4>No goals yet</h4>
-          <p>Create a goal, then fill its queue with the tasks that move it forward.</p>
-        </div>
+      {data.goals.length === 0 && standalone.total === 0 ? (
+        <p className="muted list-empty">No goals yet. Create one, then add the tasks that move it forward.</p>
       ) : (
-        <div className="goal-grid">
+        <ul className="rows goal-rows">
           {data.goals.map((g) => (
-            <GoalCard key={g.id} goal={g} tasks={goalTasks(data.tasks, g.id)} />
+            <GoalRow key={g.id} goal={g} tasks={goalTasks(data.tasks, g.id)} />
           ))}
-          {standalone.total > 0 && <GoalCard goal={null} tasks={standalone} />}
-        </div>
+          {standalone.total > 0 && <GoalRow goal={null} tasks={standalone} />}
+        </ul>
       )}
     </div>
   );
 }
 
-function GoalCard({ goal, tasks }: { goal: GoalDTO | null; tasks: GoalTasks }) {
-  const color = goal?.color ?? "var(--text-2)";
+function GoalRow({ goal, tasks }: { goal: GoalDTO | null; tasks: GoalTasks }) {
+  const color = goal?.color ?? "var(--text-3)";
   const pct = tasks.total ? Math.round((tasks.done.length / tasks.total) * 100) : 0;
   return (
-    <Link
-      href={`/goals/${goal?.id ?? "none"}`}
-      className="card goal-card"
-      style={{ "--goal": color } as React.CSSProperties}
-    >
-      <div className="goal-card-head">
-        <span className="goal-icon">{goal ? <Goal /> : <Inbox />}</span>
-        <div>
-          <h3>{goal?.title ?? "No goal"}</h3>
-          <span className="muted small">
-            {tasks.done.length} done · {tasks.queue.length} in queue · {tasks.planned.length} planned
-          </span>
-        </div>
-        <ChevronRight className="goal-chevron" />
-      </div>
-      <div className="bar bar-sm goal-bar-progress">
-        <i style={{ width: `${pct}%` }} />
-      </div>
-      {tasks.queue.length > 0 && (
-        <div className="goal-next">
-          <div className="eyebrow">Up next in queue</div>
-          {tasks.queue.slice(0, 3).map((t) => (
-            <span key={t.id}>
-              <CircleDashed /> {t.title}
+    <li>
+      <Link href={`/goals/${goal?.id ?? "none"}`} className="goal-row" style={{ "--goal": color } as React.CSSProperties}>
+        <span className="goal-dot" style={{ background: color }} aria-hidden="true" />
+        <span className="goal-row-body">
+          <span className="goal-row-line">
+            <strong>{goal?.title ?? "No goal"}</strong>
+            <span className="muted small">
+              {tasks.done.length} of {tasks.total} done
             </span>
-          ))}
-        </div>
-      )}
-    </Link>
+          </span>
+          <span className="bar bar-xs goal-bar-progress" aria-hidden="true">
+            <i style={{ width: `${pct}%` }} />
+          </span>
+        </span>
+        <ChevronRight className="goal-chevron" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }

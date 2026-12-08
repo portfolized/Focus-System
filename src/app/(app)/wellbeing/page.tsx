@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The Focus hub now lives on the Stats page (same structure as the app). Old links still work. */
+/** The Focus hub (screen time & reels) now lives on Progress (same as the app). */
 export default function WellbeingPage() {
-  redirect("/analytics#hub");
+  redirect("/progress#hub");
 }

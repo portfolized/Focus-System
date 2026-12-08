@@ -5,12 +5,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  CalendarDays,
   CalendarPlus,
   Check,
-  CircleCheck,
+  ChevronDown,
   ListEnd,
-  ListTodo,
   Pencil,
   Plus,
   Sun,
@@ -26,8 +24,6 @@ import { doneOn, goalTasks } from "@/lib/client/goals";
 import { fmtDate, fmtDateShort, shiftDate } from "@/lib/shared/logic";
 import type { TaskDTO } from "@/lib/shared/types";
 
-type Tab = "queue" | "planned" | "done";
-
 /** One goal: add tasks to its queue, send them to a day, and see everything done for it. */
 export default function GoalDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -35,7 +31,7 @@ export default function GoalDetailPage() {
   const { data, today, createTask, editGoal, deleteGoal } = useStore();
   const toast = useToast();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("queue");
+  const [showDone, setShowDone] = useState(false);
   const [title, setTitle] = useState("");
   // null = queue, "today" = whatever today is when adding (rolls over at midnight), or a picked day.
   const [addTo, setAddTo] = useState<string | null>(null);
@@ -78,125 +74,135 @@ export default function GoalDetailPage() {
     if (goal && (await deleteGoal(goal.id))) router.push("/goals");
   };
 
-  const tabs: { key: Tab; label: string; count: number; icon: typeof ListTodo }[] = [
-    { key: "queue", label: "Queue", count: tasks.queue.length, icon: ListTodo },
-    { key: "planned", label: "Planned", count: tasks.planned.length, icon: CalendarDays },
-    { key: "done", label: "Done", count: tasks.done.length, icon: CircleCheck },
-  ];
-
   return (
     <div className="page goal-page" style={{ "--goal": color } as React.CSSProperties}>
-      <div className="page-head">
-        <div>
-          <Link href="/goals" className="eyebrow eyebrow-link">
-            <ArrowLeft /> Goals
-          </Link>
+      <div className="page-top">
+        <Link href="/goals" className="text-link back-link">
+          ← Goals
+        </Link>
+        <div className="page-head">
           <h1 className="goal-title">
-            <i className="goal-dot" style={{ background: color }} />
+            <i className="goal-dot" style={{ background: color }} aria-hidden="true" />
             {goal?.title ?? "No goal"}
           </h1>
+          {goal && (
+            <div className="btn-row">
+              <button className="btn btn-sm btn-ghost" onClick={() => editGoal(goal.id)}>
+                <Pencil aria-hidden="true" /> Edit
+              </button>
+              <button className="btn btn-sm btn-ghost danger-text" onClick={remove}>
+                <Trash2 aria-hidden="true" /> Delete
+              </button>
+            </div>
+          )}
         </div>
-        {goal && (
-          <div className="btn-row">
-            <button className="btn btn-sm btn-secondary" onClick={() => editGoal(goal.id)}>
-              <Pencil /> Edit
-            </button>
-            <button className="btn btn-sm btn-ghost danger-text" onClick={remove}>
-              <Trash2 /> Delete
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="goal-progress">
-        <span className="muted small">
-          {pct}% done · {tasks.sessions} focus session{tasks.sessions === 1 ? "" : "s"}
-        </span>
-        <div className="bar bar-xs goal-bar-progress">
+        <p className="muted">
+          {tasks.done.length} of {tasks.total} done · {tasks.sessions} focus session{tasks.sessions === 1 ? "" : "s"}
+        </p>
+        <div
+          className="bar bar-xs goal-bar-progress"
+          role="progressbar"
+          aria-label="Goal progress"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <i style={{ width: `${pct}%` }} />
         </div>
       </div>
 
-      <section className="card quick-add">
-        <div className="quick-row">
-          <Plus className="quick-plus" />
-          <input
-            type="text"
-            placeholder="What needs doing for this goal?"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-          />
-          <button className="btn btn-primary" onClick={add} disabled={adding || !title.trim()}>
-            Add
-          </button>
+      <section className="block">
+        <div className="add-row">
+          <div className="add-line">
+            <Plus className="add-plus" aria-hidden="true" />
+            <input
+              type="text"
+              placeholder="Add a task"
+              aria-label="Add a task to this goal"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+            {title.trim() && (
+              <button className="btn btn-sm btn-primary" onClick={add} disabled={adding}>
+                Add
+              </button>
+            )}
+          </div>
+          <div className="quick-options" role="group" aria-label="Add to">
+            <button
+              type="button"
+              className={`toggle-chip ${addDate === null ? "on" : ""}`}
+              aria-pressed={addDate === null}
+              onClick={() => setAddTo(null)}
+            >
+              <ListEnd aria-hidden="true" /> Queue
+            </button>
+            <button
+              type="button"
+              className={`toggle-chip ${addDate === today ? "on" : ""}`}
+              aria-pressed={addDate === today}
+              onClick={() => setAddTo("today")}
+            >
+              <Sun aria-hidden="true" /> Today
+            </button>
+            <input
+              type="date"
+              min={today}
+              aria-label="Pick a day"
+              value={addDate && addDate !== today ? addDate : ""}
+              onChange={(e) => setAddTo(e.target.value || null)}
+            />
+          </div>
         </div>
-        <div className="quick-options">
-          <button
-            type="button"
-            className={`toggle-chip ${addDate === null ? "on" : ""}`}
-            onClick={() => setAddTo(null)}
-          >
-            <ListEnd /> Queue (no date)
-          </button>
-          <button
-            type="button"
-            className={`toggle-chip ${addDate === today ? "on" : ""}`}
-            onClick={() => setAddTo("today")}
-          >
-            <Sun /> Today
-          </button>
-          <input
-            type="date"
-            min={today}
-            aria-label="Pick a day"
-            value={addDate && addDate !== today ? addDate : ""}
-            onChange={(e) => setAddTo(e.target.value || null)}
-          />
-        </div>
+        {goalId && <SuggestTasks goalId={goalId} dueDate={null} />}
       </section>
 
-      {goalId && <SuggestTasks goalId={goalId} dueDate={null} />}
-
-      <div className="segmented goal-tabs" role="tablist">
-        {tabs.map(({ key, label, count, icon: Icon }) => (
-          <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-            <Icon /> {label} <em className="count-pill">{count}</em>
-          </button>
-        ))}
-      </div>
-
-      {tab === "queue" &&
-        (tasks.queue.length === 0 ? (
-          <div className="empty">
-            <ListEnd />
-            <h4>Queue is empty</h4>
-            <p>Add tasks above without a date. Send one to today whenever you are ready.</p>
-          </div>
+      <section className="block" aria-labelledby="scheduled-title">
+        <div className="block-head">
+          <h2 className="section-title" id="scheduled-title">
+            Scheduled
+          </h2>
+          <span className="muted small">{tasks.planned.length}</span>
+        </div>
+        {tasks.planned.length === 0 ? (
+          <p className="muted small">Nothing on a day yet.</p>
         ) : (
-          <div className="task-list">
-            {tasks.queue.map((t) => (
-              <QueueRow key={t.id} task={t} />
-            ))}
-          </div>
-        ))}
-
-      {tab === "planned" &&
-        (tasks.planned.length === 0 ? (
-          <div className="empty">
-            <CalendarDays />
-            <h4>Nothing planned</h4>
-            <p>Tasks you put on a day show up here until they are done.</p>
-          </div>
-        ) : (
-          <div className="task-list">
+          <div className="rows task-list">
             {tasks.planned.map((t) => (
               <PlannedRow key={t.id} task={t} />
             ))}
           </div>
-        ))}
+        )}
+      </section>
 
-      {tab === "done" && <DoneList tasks={tasks.done} />}
+      <section className="block" aria-labelledby="queue-title">
+        <div className="block-head">
+          <h2 className="section-title" id="queue-title">
+            Queue
+          </h2>
+          <span className="muted small">{tasks.queue.length}</span>
+        </div>
+        {tasks.queue.length === 0 ? (
+          <p className="muted small">Queue is empty. Add tasks without a day and send one to today when ready.</p>
+        ) : (
+          <div className="rows task-list">
+            {tasks.queue.map((t) => (
+              <QueueRow key={t.id} task={t} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {tasks.done.length > 0 && (
+        <section className="block">
+          <button className="text-btn" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}>
+            {showDone ? "Hide done" : `Show done (${tasks.done.length})`}
+            <ChevronDown className={showDone ? "flip" : ""} aria-hidden="true" />
+          </button>
+          {showDone && <DoneList tasks={tasks.done} />}
+        </section>
+      )}
     </div>
   );
 }
@@ -206,35 +212,39 @@ function QueueRow({ task: t }: { task: TaskDTO }) {
   const { today, toggleComplete, scheduleTask, openTaskEditor, deleteTask } = useStore();
   const doneSubs = t.subtasks.filter((s) => s.completed).length;
   return (
-    <div className="queue-row">
+    <div className="task queue-row">
       <button className="check" role="checkbox" aria-checked={false} aria-label="Mark as done" onClick={() => toggleComplete(t.id)}>
         <Check />
       </button>
-      <button className="queue-body" onClick={() => openTaskEditor(t.id)}>
-        <strong>{t.title}</strong>
-        {(t.subtasks.length > 0 || t.description) && (
-          <small>
-            {[t.subtasks.length ? `${doneSubs}/${t.subtasks.length} subtasks` : null, t.description || null]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
+      <div className="task-body">
+        <button className="task-title" onClick={() => openTaskEditor(t.id)} title={t.description || undefined}>
+          {t.title}
+        </button>
+        {t.subtasks.length > 0 && (
+          <div className="task-meta">
+            <span className="meta">
+              {doneSubs}/{t.subtasks.length} subtasks
+            </span>
+          </div>
         )}
-      </button>
-      <button className="btn btn-sm btn-secondary" onClick={() => scheduleTask(t.id, today)}>
-        <Sun /> Today
-      </button>
-      <label className="icon-btn date-pick" title="Schedule on a day">
-        <CalendarPlus />
-        <input
-          type="date"
-          min={today}
-          aria-label="Schedule on a day"
-          onChange={(e) => e.target.value && scheduleTask(t.id, e.target.value)}
-        />
-      </label>
-      <button className="icon-btn danger" onClick={() => deleteTask(t.id)} title="Delete">
-        <Trash2 />
-      </button>
+      </div>
+      <div className="task-actions">
+        <button className="btn btn-sm btn-ghost" onClick={() => scheduleTask(t.id, today)}>
+          Today
+        </button>
+        <label className="icon-btn date-pick row-action" title="Schedule on a day">
+          <CalendarPlus aria-hidden="true" />
+          <input
+            type="date"
+            min={today}
+            aria-label="Schedule on a day"
+            onChange={(e) => e.target.value && scheduleTask(t.id, e.target.value)}
+          />
+        </label>
+        <button className="icon-btn danger row-action" onClick={() => deleteTask(t.id)} title="Delete" aria-label="Delete task">
+          <Trash2 />
+        </button>
+      </div>
     </div>
   );
 }
@@ -242,12 +252,11 @@ function QueueRow({ task: t }: { task: TaskDTO }) {
 function PlannedRow({ task: t }: { task: TaskDTO }) {
   const { scheduleTask } = useStore();
   return (
-    <div className="planned-row">
-      <TaskCard task={t} showDate />
-      <button className="btn btn-sm btn-ghost" onClick={() => scheduleTask(t.id, null)} title="Remove its date">
-        <ListEnd /> Back to queue
-      </button>
-    </div>
+    <TaskCard
+      task={t}
+      showDate
+      menuExtra={[{ label: "Back to queue", icon: <ListEnd />, run: () => scheduleTask(t.id, null) }]}
+    />
   );
 }
 

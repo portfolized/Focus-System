@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Coffee, Download, Gift, LogOut, Moon, Smartphone, Sofa, Sun, Trash2, Upload } from "lucide-react";
 import FocusGuardCard from "@/components/FocusGuardCard";
 import GoogleCalendarCard from "@/components/GoogleCalendarCard";
@@ -18,6 +19,7 @@ export default function SettingsPage() {
   const toast = useToast();
   const { confirm } = useDialogs();
   const { theme, toggle } = useTheme();
+  const router = useRouter();
   const user = data.user;
 
   const [name, setName] = useState(user.name);
@@ -152,16 +154,24 @@ export default function SettingsPage() {
     }
   };
 
+  const back = () => {
+    if (window.history.length > 1) router.back();
+    else router.push("/");
+  };
+
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">Account</div>
-          <h1>Settings</h1>
-        </div>
+    <div className="page settings-page">
+      <div className="page-top">
+        <button type="button" className="text-link back-link" onClick={back}>
+          ← Back
+        </button>
+        <h1>Settings</h1>
       </div>
 
-      <div className="settings-grid">
+      <section className="settings-group" aria-labelledby="set-account">
+        <h2 className="section-title" id="set-account">
+          Account
+        </h2>
         <div className="settings-card">
           <h4>Profile</h4>
           <div className="field">
@@ -175,7 +185,7 @@ export default function SettingsPage() {
           <div className="field">
             <label>Time zone</label>
             <input value={user.timezone} disabled />
-            <small>Detected from your device. &quot;Today&quot; follows this time zone.</small>
+            <small>From your device. &quot;Today&quot; follows it.</small>
           </div>
           <div className="actions">
             <button className="btn btn-primary" onClick={saveProfile} disabled={!name.trim() || name === user.name}>
@@ -220,7 +230,12 @@ export default function SettingsPage() {
             Sign in to the app with <strong>{user.email}</strong> to use the same tasks and goals.
           </p>
         </div>
+      </section>
 
+      <section className="settings-group" aria-labelledby="set-prefs">
+        <h2 className="section-title" id="set-prefs">
+          Preferences
+        </h2>
         <div className="settings-card">
           <h4>Appearance</h4>
           <div className="toggle-row">
@@ -237,7 +252,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-card">
-          <h4>Reminders & alarms</h4>
+          <h4>Reminders &amp; alarms</h4>
           <div className="toggle-row">
             <span>Alarm sound (focus & tasks)</span>
             <input
@@ -267,6 +282,12 @@ export default function SettingsPage() {
         </div>
 
         <BreakRewardsCard />
+      </section>
+
+      <section className="settings-group" aria-labelledby="set-connections">
+        <h2 className="section-title" id="set-connections">
+          Connections
+        </h2>
 
         {/* useSearchParams (the ?google= result) needs a Suspense boundary for static rendering. */}
         <Suspense fallback={<div className="settings-card" id="google"><h4>Google Calendar</h4></div>}>
@@ -274,10 +295,15 @@ export default function SettingsPage() {
         </Suspense>
 
         <FocusGuardCard />
+      </section>
 
+      <section className="settings-group" aria-labelledby="set-data">
+        <h2 className="section-title" id="set-data">
+          Data &amp; sign out
+        </h2>
         <div className="settings-card">
           <h4>Your data</h4>
-          <p>Export everything as JSON, or import data from the original Focus System.</p>
+          <p>Export as JSON, or import from the original Focus System.</p>
           <div className="actions">
             <button className="btn btn-secondary" onClick={exportData}>
               <Download /> Export JSON
@@ -319,7 +345,7 @@ export default function SettingsPage() {
 
         <div className="settings-card danger">
           <h4>Delete account</h4>
-          <p>Permanently delete your account and all of its data.</p>
+          <p>Permanently deletes your account and all of its data.</p>
           <div className="field">
             <label>Password</label>
             <input
@@ -335,7 +361,7 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -417,7 +443,7 @@ function BreakRewardsCard() {
       <h4>
         <Gift style={{ width: 13, height: 13, verticalAlign: "-2px" }} /> Break rewards
       </h4>
-      <p>Your own rewards show first when a break unlocks.</p>
+      <p>Shown first when a break unlocks.</p>
       {group("short", "Quick treats (short break)", settings.pomoShortBreak)}
       {group("long", "Bigger treats (long break)", settings.pomoLongBreak)}
       <div className="field">

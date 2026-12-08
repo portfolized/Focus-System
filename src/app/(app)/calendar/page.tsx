@@ -135,7 +135,7 @@ export default function CalendarPage() {
           <span className="muted">{active.length} open</span>
         </div>
         {active.length ? (
-          <div className="task-list">
+          <div className="rows task-list">
             {active.map((t) => (
               <TaskCard key={t.id} task={t} />
             ))}
@@ -153,7 +153,7 @@ export default function CalendarPage() {
               <h3>Completed</h3>
               <span className="muted">{completed.length}</span>
             </div>
-            <div className="task-list">
+            <div className="rows task-list">
               {completed.map((t) => (
                 <TaskCard key={t.id} task={t} />
               ))}

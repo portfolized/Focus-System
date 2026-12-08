@@ -24,11 +24,11 @@ import { REEL_PLATFORM_LABELS } from "@/lib/shared/types";
 
 /**
  * Focus hub: everything the phone measures (screen time, Reel Score, guard) next to focus and
- * tasks. Part of the Stats page; [days] is the period being shown there (oldest first).
+ * tasks. Part of the Progress page; [days] is the period being shown there (oldest first).
  */
 export default function FocusHub({ days: statsDays, periodLabel: statsLabel }: { days: string[]; periodLabel: string }) {
   const { data, today } = useStore();
-  // The hub is about trends: with Stats on "Today" it shows the last 7 days (same as the app).
+  // The hub is about trends: with Progress on "Today" it shows the last 7 days (same as the app).
   const days = statsDays.length > 1 ? statsDays : lastDays(today, 7);
   const periodLabel = statsDays.length > 1 ? statsLabel : "Last 7 days";
   const daySet = new Set(days);
@@ -62,29 +62,22 @@ export default function FocusHub({ days: statsDays, periodLabel: statsLabel }: {
 
   if (!hasData) {
     return (
-      <section className="card notice">
-        <Smartphone />
-        <div>
-          <strong>Focus hub: no phone data yet</strong>
-          <span>Turn on Focus Guard and Usage access in the Android app to see screen time and Reel Score here.</span>
-        </div>
-      </section>
+      <p className="hub-empty muted">
+        <Smartphone className="inline-icon" aria-hidden="true" /> No phone data yet. Turn on Focus Guard and Usage access in
+        the Android app.
+      </p>
     );
   }
 
   return (
     <>
-      <div className="section-head hub-head">
-        <h2>Focus hub</h2>
-        <span className="muted">
-          {periodLabel.toLowerCase()} · focus score today {score} · {fmtMinutes(screenMinutesOn(wb.screenTime, today))} screen
-          time today
-        </span>
-      </div>
+      <p className="muted small hub-summary">
+        {periodLabel} · focus score today {score} · {fmtMinutes(screenMinutesOn(wb.screenTime, today))} screen time today
+      </p>
 
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-head">
+      <div className="hub">
+        <section className="hub-part">
+          <div className="hub-part-head">
             <h3>
               <Clapperboard /> Reel Score
             </h3>
@@ -140,8 +133,8 @@ export default function FocusHub({ days: statsDays, periodLabel: statsLabel }: {
           )}
         </section>
 
-        <section className="card">
-          <div className="card-head">
+        <section className="hub-part">
+          <div className="hub-part-head">
             <h3>
               <Smartphone /> Screen time
             </h3>
@@ -177,11 +170,9 @@ export default function FocusHub({ days: statsDays, periodLabel: statsLabel }: {
           )}
           {!showBars && categories.length === 0 && <p className="muted small">Nothing reported for this period.</p>}
         </section>
-      </div>
 
-      <div>
-        <section className="card">
-          <div className="card-head">
+        <section className="hub-part">
+          <div className="hub-part-head">
             <h3>Most used apps</h3>
           </div>
           {apps.length === 0 ? (

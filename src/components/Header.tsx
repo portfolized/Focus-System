@@ -2,31 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CloudOff, Flame, Plus, Search } from "lucide-react";
+import { CloudOff, Search, Settings } from "lucide-react";
 import { useStore } from "@/lib/client/store";
-import { currentStreak } from "@/lib/client/progress";
 
-/** Slim top bar: search (where it applies), streak, and an offline notice only when offline. */
+/** Slim top bar: task search (Today and Calendar), an offline notice, and the Settings gear. */
 export default function Header() {
-  const { data, today, ui, setUi, online, openTaskEditor } = useStore();
+  const { ui, setUi, online } = useStore();
   const pathname = usePathname();
-  const streak = currentStreak(data, today);
   const searchable = pathname === "/" || pathname === "/calendar";
 
   return (
-    <header className="topbar">
+    <header className={`topbar ${pathname === "/calendar" ? "topbar-wide" : ""}`}>
       {searchable && (
         <label className="search">
-          <Search />
+          <Search aria-hidden="true" />
           <input
-            type="text"
-            placeholder="Search tasks"
+            type="search"
+            placeholder="Search"
             aria-label="Search tasks"
+            title="Search tasks (Ctrl K)"
             id="search-input"
             value={ui.searchQuery}
             onChange={(e) => setUi({ searchQuery: e.target.value })}
           />
-          <kbd>Ctrl K</kbd>
         </label>
       )}
 
@@ -36,12 +34,15 @@ export default function Header() {
             <CloudOff /> Offline
           </span>
         )}
-        <Link href="/rewards" className="chip chip-streak" title="Daily streak" aria-label={`${streak} day streak`}>
-          <Flame /> {streak}
+        <Link
+          href="/settings"
+          className={`icon-btn gear ${pathname === "/settings" ? "active" : ""}`}
+          aria-label="Settings"
+          title="Settings"
+          aria-current={pathname === "/settings" ? "page" : undefined}
+        >
+          <Settings />
         </Link>
-        <button className="icon-btn" onClick={() => openTaskEditor(null)} title="New task (Ctrl N)" aria-label="New task">
-          <Plus />
-        </button>
       </div>
     </header>
   );

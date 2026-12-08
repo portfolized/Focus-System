@@ -1,11 +1,12 @@
-import { BarChart3, Goal, Settings, Sun, Timer, Trophy } from "lucide-react";
+import { ChartColumn, Goal, Sun, Timer } from "lucide-react";
 
-/** Main navigation, in the same order as the app's bottom tabs. The Focus hub lives on Stats. */
+/**
+ * Main navigation: the same four tabs, in the same order, as the app.
+ * Settings is not a tab; it opens from the gear in the header.
+ */
 export const NAV = [
   { href: "/", label: "Today", icon: Sun },
   { href: "/focus", label: "Focus", icon: Timer },
   { href: "/goals", label: "Goals", icon: Goal },
-  { href: "/analytics", label: "Stats", icon: BarChart3 },
-  { href: "/rewards", label: "Rewards", icon: Trophy },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/progress", label: "Progress", icon: ChartColumn },
 ] as const;
