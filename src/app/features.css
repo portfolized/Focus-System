@@ -2386,3 +2386,217 @@ body:has(.radio-dock):has(.ask-fab) .toast-container {
     flex-basis: 112px;
   }
 }
+
+/* ---------- Goals: things to do and things to save for, together ---------- */
+.goals-page {
+  gap: 24px;
+}
+.goals-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.goals-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--kind) 12%, var(--surface)), var(--surface) 70%);
+  transition: border-color 0.15s;
+}
+.goals-stat.do {
+  --kind: var(--accent);
+  --kind-ink: var(--accent-ink);
+}
+.goals-stat.save {
+  --kind: var(--money);
+  --kind-ink: var(--money);
+}
+.goals-stat:hover,
+.goals-stat.on {
+  border-color: color-mix(in srgb, var(--kind) 55%, var(--border));
+}
+.goals-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kind-ink);
+}
+.goals-stat-label svg {
+  width: 15px;
+  height: 15px;
+}
+.goals-stat strong {
+  font-family: var(--display);
+  font-size: 26px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.goals-stat strong small {
+  font-family: var(--font, inherit);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.goals-stat .bar {
+  display: block;
+}
+.goals-stat .bar i {
+  background: var(--kind);
+}
+.goals-stat-sub {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.goals-tabs {
+  align-self: flex-start;
+}
+.goals-page .block-head .btn-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.goals-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.goals-more svg {
+  width: 15px;
+  height: 15px;
+}
+.goal-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.goal-kind {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+.goal-kind:hover,
+.goal-kind:focus-visible {
+  border-color: var(--border-2);
+  background: var(--surface-2);
+}
+.goal-kind > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.goal-kind small {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.goal-kind > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+.goal-kind-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.goal-kind.save .goal-kind-icon {
+  background: var(--money-soft);
+  color: var(--money);
+}
+.goal-kind-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A goal name under a task: the dot stays on the first line when the name wraps. */
+.meta-goal {
+  align-items: flex-start;
+}
+.meta-goal i {
+  flex: none;
+  margin-top: 0.42em;
+}
+
+/* ---------- phones: nothing hidden behind the tab bar or the Ask AI button ---------- */
+@media (max-width: 900px) {
+  .mobile-nav {
+    background: var(--bg-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .main {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  /* Room to scroll the last row clear of the Ask AI button. */
+  .content {
+    padding-bottom: 88px;
+  }
+  .ask-fab {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+  }
+  /* Pages without the search box: the gear row doesn't need a full bar. */
+  .topbar:not(:has(.search)) {
+    min-height: 44px;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 520px) {
+  .goals-summary {
+    grid-template-columns: 1fr;
+  }
+  .goals-stat strong {
+    font-size: 24px;
+  }
+  .goals-tabs {
+    align-self: stretch;
+  }
+  .goals-tabs button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .free-card {
+    gap: 10px;
+    padding: 12px;
+  }
+  .free-card strong {
+    font-size: 17px;
+  }
+  .free-card > svg {
+    display: none;
+  }
+  .next-up .task-actions .btn {
+    padding: 0 10px;
+  }
+}

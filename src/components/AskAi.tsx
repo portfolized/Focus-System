@@ -69,7 +69,7 @@ function ChatPanel({ draft, onClose }: { draft: string; onClose: () => void }) {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, pending, dictation.interim]);
+  }, [messages.length, pending, dictation.interim, dictation.listening, dictation.busy]);
 
   // Grow the input with its text (up to ~5 lines).
   useEffect(() => {
@@ -88,6 +88,7 @@ function ChatPanel({ draft, onClose }: { draft: string; onClose: () => void }) {
 
   const listen = () => {
     if (dictation.listening) return dictation.stop();
+    if (dictation.busy) return;
     stopSpeaking();
     // Spoken messages are sent as soon as the person stops talking.
     dictation.start((said) => said && send(said, true));
@@ -168,7 +169,7 @@ function ChatPanel({ draft, onClose }: { draft: string; onClose: () => void }) {
           {messages.map((m) => (
             <Message key={m.id} message={m} onNavigate={onClose} />
           ))}
-          {dictation.listening && (
+          {(dictation.listening || dictation.busy) && (
             <div className="ask-msg user listening">
               <p>{dictation.interim || "Listening…"}</p>
             </div>
@@ -204,7 +205,7 @@ function ChatPanel({ draft, onClose }: { draft: string; onClose: () => void }) {
               aria-label={dictation.listening ? "Stop listening" : "Speak"}
               aria-pressed={dictation.listening}
               title={dictation.listening ? "Stop" : "Speak"}
-              disabled={pending}
+              disabled={pending || dictation.busy}
             >
               {dictation.listening ? <Square /> : <Mic />}
             </button>

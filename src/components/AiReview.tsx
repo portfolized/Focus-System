@@ -163,6 +163,7 @@ export function BrainDump({
 
   const listen = () => {
     if (dictation.listening) return dictation.stop();
+    if (dictation.busy) return;
     dictation.start((said) => said && setText((t) => (t.trim() ? `${t.trim()}, ${said}` : said)));
   };
 
@@ -237,12 +238,13 @@ export function BrainDump({
             aria-label={dictation.listening ? "Stop listening" : "Speak"}
             aria-pressed={dictation.listening}
             title={dictation.listening ? "Stop" : "Speak"}
+            disabled={dictation.busy}
           >
             {dictation.listening ? <Square /> : <Mic />}
           </button>
         )}
       </div>
-      {(dictation.listening || dictation.interim) && (
+      {(dictation.listening || dictation.busy || dictation.interim) && (
         <p className="listening-line" aria-live="polite">
           <span className="rec-dot" aria-hidden="true" /> {dictation.interim || "Listening…"}
         </p>
@@ -254,7 +256,7 @@ export function BrainDump({
       )}
       <div className="modal-actions">
         <span className="spacer" />
-        <button type="button" className="btn btn-primary" onClick={() => submit()} disabled={busy || !text.trim()}>
+        <button type="button" className="btn btn-primary" onClick={() => submit()} disabled={busy || dictation.busy || !text.trim()}>
           <Sparkles aria-hidden="true" /> {busy ? "Thinking…" : "Add with AI"}
         </button>
       </div>

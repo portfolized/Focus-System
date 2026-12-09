@@ -261,7 +261,8 @@ export default function SavingsTab({
   );
 }
 
-function GoalCard({ g, money, onSheet }: { g: SavingsGoalDTO; money: (c: number) => string; onSheet: (s: SavingsSheet) => void }) {
+/** One savings goal: saved, target, pace, and Add money / Take out. Also used on the Goals page. */
+export function GoalCard({ g, money, onSheet }: { g: SavingsGoalDTO; money: (c: number) => string; onSheet: (s: SavingsSheet) => void }) {
   const Icon = SAVINGS_ICON_MAP[g.icon];
   const ratio = g.target ? Math.min(1, g.saved / g.target) : 0;
   const status = SAVINGS_STATUS_LABELS[g.status];
